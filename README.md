@@ -11,7 +11,7 @@
 
 ---
 
-<img src="./Images/AutoOSS logo.png" alt="Logo by manipulating molecules (all autonomously implemented by our software AutoOSS" style="width:90%;">
+<img src="AutoOSS_web/static/images/main_images/AutoOSS logo.png" alt="Logo by manipulating molecules (all autonomously implemented by our software AutoOSS" style="width:90%;">
 
 # 📑 Table of Contents
 - [About](#about)
