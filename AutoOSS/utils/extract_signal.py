@@ -1,7 +1,7 @@
 import pandas as pd
 
 
-def plot_move_signal(file_path= rf"\\LT-AFM7\Data\260115\Au_diss00001.dat"):
+def plot_move_signal(file_path):
     with open(file_path, "r") as f:
         for i, line in enumerate(f):
             if line.strip() == "[DATA]":

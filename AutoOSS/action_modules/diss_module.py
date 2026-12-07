@@ -5,8 +5,6 @@
 # Description: Module for dissociation task with Nanonis controller
 
 import sys
-# sys.path.append("c:\\Users\\wun2\\github\\AutoOSS_20251126")
-sys.path.append("C:\\Users\\LT-AFM9\\Nian_folder\\github\\AutoOSS_nanonis_20260114\\AutoOSS_nanonis")
 import os
 import time
 from ast import literal_eval

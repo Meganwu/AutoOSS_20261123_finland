@@ -39,8 +39,11 @@ DEFAULTS = {
     #   folder). AutoOSS only reads from it, e.g. the .dat files of a move search
     #   (main_nanonis_directory=... in MoveModule). Runners get it from
     #   main_nanonis_directory() below; "Nanonis folder" on the Dashboard.
-    "main_nanonis_directory": r"Y:\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-11-23",
+    #   No default: it differs on every PC and session. Set it on the Dashboard.
+    "main_nanonis_directory": "",
 }
+# Each PC keeps its own config.json (not in git): put machine-specific values
+# there or on the Dashboard, never in the code.
 
 _lock = threading.Lock()
 
@@ -94,4 +97,8 @@ def main_nanonis_directory():
     """The folder Nanonis writes to (config.json: main_nanonis_directory), for every
     runner in AutoOSS_web/. Call it when the folder is needed: it is read fresh each time,
     so a change on the Dashboard (Nanonis folder) applies without a restart."""
-    return load()["main_nanonis_directory"]
+    path = load()["main_nanonis_directory"].strip()
+    if not path:
+        raise ValueError("The Nanonis folder is not set. Set it on the Dashboard "
+                         "(Nanonis connection > Nanonis folder) and click Save folders.")
+    return path

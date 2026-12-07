@@ -5,7 +5,6 @@
 # Description: Module for scanning task with Nanonis controller
 
 import sys
-sys.path.append("c:\\Users\\wun2\\github\\AutoOSS_20251126")
 import os
 import time
 from ast import literal_eval

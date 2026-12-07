@@ -1,8 +1,6 @@
 import numpy as np
 from scipy.spatial.distance import cdist
 import sys
-# sys.path.append("c:\\Users\\wun2\\github\\AutoOSS_20251126")
-sys.path.append("C:\\Users\\LT-AFM9\\Nian_folder\\github\\AutoOSS_nanonis_20260114\\AutoOSS_nanonis")
 
 from AutoOSS.nanonisTCP.nanonisController import nanonisController
 

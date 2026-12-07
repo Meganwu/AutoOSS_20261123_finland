@@ -22,7 +22,6 @@ os.environ['KMP_DUPLICATE_LIB_OK']='True'
 from matplotlib import pyplot as plt, patches
 
 
-sys.path.append("c:\\Users\\wun2\\github\\AutoOSS_20251126")
 
 
 from scipy.spatial.distance import cdist as cdist

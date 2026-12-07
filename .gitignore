@@ -1,0 +1,20 @@
+# Settings of each computer (Nanonis IP, folders). Created with defaults on first start.
+config.json
+config.json.tmp
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Logs
+*.log
+
+# Packaging output
+build/
+dist/
+
+# Editor and OS files
+.vscode/
+.ipynb_checkpoints/
+Thumbs.db
+desktop.ini

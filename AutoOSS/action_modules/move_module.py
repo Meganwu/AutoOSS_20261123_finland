@@ -5,7 +5,6 @@
 # Description: Module for moving task with Nanonis controller
 
 import sys
-sys.path.append("c:\\Users\\wun2\\github\\AutoOSS_20251126")
 import os
 import time
 from ast import literal_eval
@@ -217,7 +216,9 @@ class MoveModule(nanonisController):
             time.sleep(0.5)
 
 
-    def perform_move_params_height_search(self, move_bias_start=0.001, move_bias_step=0.01, move_bias_num=1, move_height_start=0.0, move_height_step=0.001, move_height_num=10, plot_signal=False, plot_show=True, back_to_ref_height=True, back_to_ref_diff_y_thres=3, main_nanonis_directory=r"\\LT-AFM7\Data\260328", save_name='Height', save_folder=None, warn=True):
+    def perform_move_params_height_search(self, move_bias_start=0.001, move_bias_step=0.01, move_bias_num=1, move_height_start=0.0, move_height_step=0.001, move_height_num=10, plot_signal=False, plot_show=True, back_to_ref_height=True, back_to_ref_diff_y_thres=3, main_nanonis_directory=None, save_name='Height', save_folder=None, warn=True):
+        if not main_nanonis_directory:
+            raise ValueError("main_nanonis_directory: give the folder Nanonis writes to (it differs per PC).")
         
         move_data_all=[]
 
@@ -343,7 +344,9 @@ class MoveModule(nanonisController):
             self.nano_control.ZController.OnOffSet(True)
             self.nano_control.Bias.Set(self.Move_scan_bias)
            
-    def perform_move_params_current_search(self, move_bias_start=0.001, move_bias_step=0.01, move_bias_num=1, move_current_start=0.01, move_current_step=0.1, move_current_num=100, plot_signal=False, plot_show=True, back_to_ref_current=True, back_to_ref_diff_y_thres=3, main_nanonis_directory=r"\\LT-AFM7\Data\260328", save_name='Current', save_folder=None, warn=True):
+    def perform_move_params_current_search(self, move_bias_start=0.001, move_bias_step=0.01, move_bias_num=1, move_current_start=0.01, move_current_step=0.1, move_current_num=100, plot_signal=False, plot_show=True, back_to_ref_current=True, back_to_ref_diff_y_thres=3, main_nanonis_directory=None, save_name='Current', save_folder=None, warn=True):
+        if not main_nanonis_directory:
+            raise ValueError("main_nanonis_directory: give the folder Nanonis writes to (it differs per PC).")
         
         # color gradient for current signal, from blue to red
         n = move_current_num

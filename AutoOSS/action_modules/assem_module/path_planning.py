@@ -9,7 +9,6 @@ os.environ['KMP_DUPLICATE_LIB_OK']='True'
 import matplotlib.pyplot as plt
 
 
-sys.path.append("c:\\Users\\wun2\\github\\AutoOSS_20251126")
 
 
 from AutoOSS.action_modules.assem_module.assem_utils import collision_segment, extract_path, path_length
