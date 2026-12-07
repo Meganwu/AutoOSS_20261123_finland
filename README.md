@@ -122,7 +122,7 @@ It introduces active learning or reinforcement learning method to look for prope
 
 It combines all functions above and allow more complicated tasks like assembling designed structures.
 
-<img src="./Images/circle.png" alt="Circle" style="width:90%;">
+<img src="AutoOSS_web/static/images/assem_images/Fig1_overview_clean.png" alt="Assem" style="width:90%;">
 
 We assembled circles with different number of molecules from 3 to 12.
 
