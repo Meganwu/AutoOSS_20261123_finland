@@ -1,0 +1,26 @@
+# Conda environment for AutoOSS. Create it with install.bat, or:
+#     conda env create -f environment.yml
+name: autooss
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      # web server
+      - fastapi>=0.110
+      - uvicorn[standard]>=0.29
+      - pydantic>=2
+      # science and images
+      - numpy>=2
+      - scipy>=1.13
+      - pandas>=2.2
+      - matplotlib>=3.8
+      - opencv-python>=4.9
+      - pillow
+      - scikit-learn
+      - tqdm
+      # neural networks (tip classification); the CPU build is enough
+      - torch>=2.3
+      - torchvision
+      - tensorboard

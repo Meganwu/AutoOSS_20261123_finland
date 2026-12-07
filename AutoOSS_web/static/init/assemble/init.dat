@@ -1,0 +1,20 @@
+﻿{
+    "values":  {
+                   "scan_center_x":  "0",
+                   "scan_center_y":  "0",
+                   "scan_w":  "200",
+                   "scan_h":  "200",
+                   "channel":  "30",
+                   "steps":  "20",
+                   "mol_min_area":  "1",
+                   "mol_max_area":  "15",
+                   "cc_bias":  "100",
+                   "cc_setpoint":  "15",
+                   "ch_bias":  "2",
+                   "ch_z_offset":  "0",
+                   "trajectory_mode":  "RRT"
+               },
+    "radios":  {
+                   "move_mode":  "constant_height"
+               }
+}

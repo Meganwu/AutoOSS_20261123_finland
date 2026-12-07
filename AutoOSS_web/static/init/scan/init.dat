@@ -1,0 +1,19 @@
+﻿{
+    "values":  {
+                   "bound_x_min":  "-200",
+                   "bound_x_max":  "200",
+                   "bound_y_min":  "-200",
+                   "bound_y_max":  "200",
+                   "scan_center_x":  "0",
+                   "scan_center_y":  "0",
+                   "scan_w":  "20",
+                   "scan_h":  "20",
+                   "channel":  "30",
+                   "steps":  "20",
+                   "mol_min_area":  "2.0",
+                   "mol_max_area":  "10.0"
+               },
+    "radios":  {
+
+               }
+}

@@ -1,0 +1,29 @@
+﻿{
+    "values":  {
+                   "scan_center_x":  "0",
+                   "scan_center_y":  "0",
+                   "scan_w":  "200",
+                   "scan_h":  "200",
+                   "channel":  "30",
+                   "steps":  "20",
+                   "mol_min_area":  "2",
+                   "mol_max_area":  "10.0",
+                   "mol_pos_x":  "0.0",
+                   "mol_pos_y":  "0.0",
+                   "Diss_ref_point_x":  "15",
+                   "Diss_ref_point_y":  "15",
+                   "Diss_ref_dist_x":  "15",
+                   "Diss_ref_dist_y":  "15",
+                   "Diss_tip_x":  "15",
+                   "Diss_tip_y":  "15",
+                   "Diss_bias":  "15",
+                   "Diss_current":  "100",
+                   "cc_bias":  "100",
+                   "cc_setpoint":  "15",
+                   "ch_bias":  "2",
+                   "ch_z_offset":  "0"
+               },
+    "radios":  {
+                   "diss_mode":  "constant_current"
+               }
+}

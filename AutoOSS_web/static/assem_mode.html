@@ -1,0 +1,550 @@
+!DOCTYPE html>
+<html lang="en">
+<head>
+<link rel="stylesheet" href="common.css?v=17">
+<script src="connection.js?v=3" defer></script>
+<script src="molpick.js?v=10"></script>
+<script src="zoom.js?v=4" defer></script>
+<script src="defaults.js" data-init="init/assemble/init.dat" defer></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nanonis Automated Assemble Control</title>
+<style>
+  /* ---------- Design tokens (shared with the other module pages) ---------- */
+  :root {
+    --bg: #f4f6f9;
+    --surface: #ffffff;
+    --border: #d9dde4;
+    --text: #1f2430;
+    --muted: #6b7280;
+    --accent: #766fed;
+    --danger: #b7747b;
+    --ok: #3a9a6a;
+    --console-bg: #1e1e1e;
+    --console-fg: #a8a3f5;
+    --radius: 6px;
+    --gap: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: var(--bg); }
+
+  /* ---------- Header ---------- */
+  header {
+    max-width: 1600px; margin: 0 auto 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: var(--gap);
+  }
+  header h1 { font-size: 20px; margin: 0; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+  .status.connected .status-dot { background: var(--ok); }
+
+  /* ---------- Layout ---------- */
+  .layout {
+    max-width: 1600px; margin: 0 auto;
+    display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start;
+  }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 20px;
+  }
+
+  /* ---------- Controls ---------- */
+  .controls { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; }
+
+  fieldset { border: 0; padding: 0; margin: 0 0 22px; }
+  legend {
+    font-size: 15px; font-weight: 700; padding: 0 0 8px; margin-bottom: 10px;
+    width: 100%; border-bottom: 1px solid var(--border);
+  }
+  .subhead { font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 0 8px; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+
+  .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+  .field .unit { font-weight: 400; color: var(--muted); }
+  input[type="number"], select {
+    width: 100%; padding: 7px 8px; font: inherit; font-size: 13px;
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+    color: var(--text);
+  }
+  input[type="number"]:focus-visible, select:focus-visible,
+  button:focus-visible, input[type="radio"]:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 1px;
+  }
+
+  .mode-switch { display: flex; gap: 18px; margin-bottom: 12px; font-size: 13px; }
+  .mode-switch label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  button {
+    padding: 11px; border: none; border-radius: var(--radius);
+    font: inherit; font-weight: 700; color: #fff; cursor: pointer;
+  }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-start { background: var(--button-primary); color: var(--button-primary-text); border-color: #c9dfd0; }
+  .btn-stop  { background: var(--button-stop); color: var(--button-stop-text); border-color: #e8cfd3; }
+
+  /* ---------- Display ---------- */
+  .display { display: flex; flex-direction: column; gap: 20px; }
+  .display h2 { font-size: 15px; margin: 0 0 12px; }
+
+  .workflow { text-align: center; }
+  .workflow img { width: 80%; max-width: 560px; }
+
+  .results-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px;
+  }
+  .result-card h3 { font-size: 13px; margin: 0 0 4px; }
+  .result-card .meta { font-size: 11px; color: var(--muted); min-height: 1.4em; margin-bottom: 6px; }
+  .result-card .frame {
+    aspect-ratio: 1 / 1; border: 1px solid var(--border); border-radius: var(--radius);
+    background: #fafafa; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .result-card img { width: 100%; height: 100%; object-fit: contain; }
+  .result-card img:not([src]), .result-card img[src=""] { display: none; }
+  .result-card .placeholder { font-size: 12px; color: var(--muted); padding: 10px; text-align: center; }
+  .result-card img[src]:not([src=""]) + .placeholder { display: none; }
+  .btn-card { width: 100%; margin-top: 8px; padding: 7px; font-size: 12px; background: var(--button-primary); color: var(--button-primary-text); border-color: #c9dfd0; }
+
+  .goal-coordinate-tools { margin-top: 10px; }
+  .goal-coordinate-tools p { margin: 0 0 8px; color: var(--muted); font-size: 11px; }
+  .goal-coordinates {
+    display: block; width: 100%; min-height: 72px; padding: 8px;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    font: inherit; font-size: 12px; resize: vertical;
+  }
+  .goal-file-name { margin-top: 8px !important; }
+  .goal-coordinate-actions { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 6px; }
+  .goal-coordinate-actions button { margin: 0; }
+
+  .console-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .console-head h2 { margin: 0; }
+  .btn-clear { background: transparent; color: var(--muted); border: 1px solid var(--border); padding: 4px 10px; font-weight: 600; font-size: 12px; }
+  #logs {
+    background: var(--console-bg); color: var(--console-fg);
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px;
+    padding: 10px; height: 180px; overflow-y: auto; border-radius: var(--radius);
+  }
+  #logs .error { color: #f2a0a8; }
+</style>
+</head>
+<body>
+<nav id="page-top" class="site-nav" aria-label="Main navigation">
+  <a class="site-brand" href="main.html">AutoOSS<img src="images/main_images/AutoOSS logo.png" alt=""></a>
+  <div class="site-nav-links">
+    <a href="main.html">Dashboard</a>
+    <a href="scanone_mode.html">Scan one</a>
+    <a href="scan_mode.html">Scan</a>
+    <a href="move_mode.html">Move</a>
+    <a href="diss_mode.html">Dissociate</a>
+    <a href="assem_mode.html" aria-current="page">Assemble</a>
+    <a href="formtip_mode.html">Form tip</a>
+  </div>
+</nav>
+
+<header>
+  <h1>Nanonis Automatic Assemble Control</h1>
+  <div class="status" id="connStatus"><span class="status-dot"></span><span id="connText">Disconnected</span></div>
+</header>
+
+<main class="layout">
+
+  <!-- ===================== CONTROLS ===================== -->
+  <aside class="panel controls">
+
+    <!-- Assemble region -->
+    <fieldset>
+      <legend>Assemble region</legend>
+
+      <div class="subhead">Current region</div>
+
+      <div class="actions">
+        <button class="btn-start" id="startUpdateBtn" type="button">Update new region</button>
+        <button class="btn-stop"  id="stopUpdateBtn"  type="button" disabled>Stop</button>
+      </div>
+
+
+      <div class="subhead">Frame</div>
+      <div class="grid-4">
+        <div class="field"><label for="scan_center_x">Center X</label><input type="number" id="scan_center_x" value="0"></div>
+        <div class="field"><label for="scan_center_y">Center Y</label><input type="number" id="scan_center_y" value="0"></div>
+        <div class="field"><label for="scan_w">Width</label><input type="number" id="scan_w" value="200"></div>
+        <div class="field"><label for="scan_h">Height</label><input type="number" id="scan_h" value="200"></div>
+      </div>
+
+      <div class="subhead">Acquisition</div>
+      <div class="grid-2">
+        <div class="field"><label for="channel">Channel</label><input type="number" id="channel" value="30"></div>
+        <div class="field"><label for="steps">Total steps</label><input type="number" id="steps" value="20" min="1"></div>
+      </div>
+    </fieldset>
+
+    <!-- Detection -->
+    <fieldset>
+      <legend>Molecule detection</legend>
+      <div class="grid-2">
+        <div class="field"><label for="mol_min_area">Min area</label><input type="number" step="0.1" id="mol_min_area" value="1"></div>
+        <div class="field"><label for="mol_max_area">Max area</label><input type="number" step="0.1" id="mol_max_area" value="15"></div>
+      </div>
+    </fieldset>
+
+    <!-- Move -->
+    <fieldset>
+      <legend>Move</legend>
+
+      <div class="subhead">Move mode</div>
+      <div class="mode-switch" role="radiogroup">
+        <label><input type="radio" name="move_mode" value="constant_height" checked> Constant height</label>
+        <label><input type="radio" name="move_mode" value="constant_current"> Constant current</label>
+      </div>
+
+
+
+      <!-- Shown for constant current scanning -->
+      <div class="mode-params" data-mode="constant_current">
+        <div class="grid-2">
+          <div class="field"><label for="cc_bias">Bias <span class="unit">(mV)</span></label><input type="number" id="cc_bias" value="100" step="any"></div>
+          <div class="field"><label for="cc_setpoint">Setpoint <span class="unit">(pA)</span></label><input type="number" id="cc_setpoint" value="15" step="any"></div>
+        </div>
+      </div>
+
+      <!-- Shown for constant height scanning -->
+      <div class="mode-params" data-mode="constant_height" hidden>
+        <div class="grid-2">
+          <div class="field"><label for="ch_bias">Bias <span class="unit">(mV)</span></label><input type="number" id="ch_bias" value="2" step="any"></div>
+          <div class="field"><label for="ch_z_offset">Z offset <span class="unit">(pm)</span></label><input type="number" id="ch_z_offset" value="0" step="any"></div>
+        </div>
+      </div>
+    </fieldset>
+
+    <!-- Assemble -->
+    <fieldset>
+      <legend>Assemble</legend>
+      <div class="field">
+        <label for="trajectory_mode">Trajectory planner</label>
+        <select id="trajectory_mode">
+          <option value="RRT">RRT</option>
+          <option value="RRTstar">RRT*</option>
+          <option value="RL">RL</option>
+          <option value="Custom">Custom</option>
+        </select>
+      </div>
+    </fieldset>
+
+    <div class="actions">
+      <button class="btn-start" id="startBtn" type="button">Start assembly</button>
+      <button class="btn-stop"  id="stopBtn"  type="button" disabled>Stop</button>
+    </div>
+  </aside>
+
+  <!-- ===================== DISPLAY ===================== -->
+  <section class="display">
+
+    <div class="panel workflow">
+      <h2>Workflow</h2>
+      <img id="workflow-img" src="images/assem_images/Fig1_overview_clean.png" alt="Assembly workflow overview">
+    </div>
+
+    <div class="panel">
+      <h2>Results</h2>
+      <div class="results-grid">
+        <div class="result-card" data-panel="goal">
+          <h3>Goal</h3><div class="meta"></div>
+          <div class="frame"><img alt="Goal coordinate map"><span class="placeholder">Waiting for coordinates</span></div>
+          <div class="goal-coordinate-tools">
+            <p>Paste coordinates or choose a .dat file.</p>
+            <label class="field" for="goalCoordinates">Coordinates</label>
+            <textarea class="goal-coordinates" id="goalCoordinates" rows="3" placeholder="[[1, 2], [2, 3], [3, 4]]"></textarea>
+            <div class="goal-coordinate-actions">
+              <button class="btn-card" id="goalPasteBtn" type="button">Use pasted coordinates</button>
+              <button class="btn-card" id="goalUploadBtn" type="button">Choose .dat file</button>
+            </div>
+            <input type="file" id="goalFile" accept=".dat" hidden>
+            <p class="goal-file-name" id="goalFileName" aria-live="polite"></p>
+          </div>
+        </div>
+        <div class="result-card" data-panel="scan">
+          <h3>Initial image</h3><div class="meta"></div>
+          <div class="frame"><img alt="Initial scan result"><span class="placeholder">Click Scan to capture the initial image</span></div>
+          <button class="btn-card" id="scanBtn" type="button">Scan</button>
+        </div>
+        <div class="result-card" data-panel="detection">
+          <h3>Detection</h3><div class="meta"></div>
+          <div class="frame"><img alt="Molecule detection"><span class="placeholder">Waiting for data</span></div>
+          <button class="btn-card" id="detectBtn" type="button">Detect</button>
+          <!-- molpick.js adds the overlay and the molecule / obstacle list here -->
+
+        </div>
+        <div class="result-card" data-panel="assignment">
+          <h3>Assignment</h3><div class="meta"></div>
+          <div class="frame"><img alt="Molecule assignment"><span class="placeholder">Waiting for data</span></div>
+          <button class="btn-card" id="assignBtn" type="button">Assignment</button>
+        </div>
+        <div class="result-card" data-panel="planpath">
+          <h3>Plan path</h3><div class="meta"></div>
+          <div class="frame"><img alt="Molecule planpath"><span class="placeholder">Waiting for data</span></div>
+          <button class="btn-card" id="planpathBtn" type="button">Plan path</button>
+        </div>
+
+
+        <div class="result-card" data-panel="assem">
+          <h3>Assembly</h3><div class="meta"></div>
+          <div class="frame"><img alt="Molecule assembly"><span class="placeholder">Waiting for data</span></div>
+          <button class="btn-card" id="assemBtn" type="button">Assembly</button>
+        </div>
+
+        <div class="result-card" data-panel="scannext">
+          <h3>Next image</h3><div class="meta"></div>
+          <div class="frame"><img  alt="Next image"><span class="placeholder">Waiting for data</span></div>
+          <button class="btn-card" id="scannextBtn" type="button">Scan image after assembly</button>
+        </div>
+
+        <div class="result-card" data-panel="final">
+          <h3>Final image</h3><div class="meta"></div>
+          <div class="frame"><img src="images/assem_images/image5.png" alt="Final image"><span class="placeholder">Waiting for data</span></div>
+          <button class="btn-card" id="scanfinalBtn" type="button">Scan final image</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="console-head">
+        <h2>Console log</h2>
+        <button class="btn-clear" id="clearLogBtn" type="button">Clear</button>
+      </div>
+      <div id="logs"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+  /* ---------- Helpers ---------- */
+  const $ = (id) => document.getElementById(id);
+  const num = (id) => parseFloat($(id).value);
+  const int = (id) => parseInt($(id).value, 10);
+  const radio = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
+
+  function log(text, isError = false) {
+    const line = document.createElement("div");
+    line.textContent = "> " + text;
+    if (isError) line.className = "error";
+    $("logs").appendChild(line);
+    $("logs").scrollTop = $("logs").scrollHeight;
+  }
+
+  function setRunningState(running) {
+    ["startBtn", "scanBtn", "detectBtn", "goalUploadBtn", "goalPasteBtn"].forEach(id => $(id).disabled = running);
+    $("stopBtn").disabled = !running;
+    picker.setBusy(running);
+  }
+
+  function setConnected(connected) {
+    $("connStatus").classList.toggle("connected", connected);
+    $("connText").textContent = connected ? "Connected" : "Disconnected";
+  }
+
+  /* ---------- Scan mode (shows the matching bias fields) ---------- */
+  function updateModeParams() {
+    const mode = radio("move_mode");
+    document.querySelectorAll(".mode-params").forEach(el => {
+      el.hidden = el.dataset.mode !== mode;
+    });
+  }
+
+  /* ---------- Results ---------- */
+  // Backend can send msg.panel = "goal" | "previous" | "assignment" | "trajectory" | "current".
+  // If omitted, the image goes to "current".
+  function showResult(msg) {
+    const panel = msg.panel || "current";
+    const card = document.querySelector(`.result-card[data-panel="${panel}"]`);
+    if (!card) { log(`Unknown result panel "${panel}"`, true); return; }
+    card.querySelector("img").src = msg.image;
+    const hasStep = msg.step !== undefined;
+    card.querySelector(".meta").textContent =
+      msg.meta || (hasStep ? `Step ${msg.step} · (${msg.x}, ${msg.y})` : "");
+    log(hasStep ? `Received ${panel} figure for step ${msg.step} at (${msg.x}, ${msg.y})`
+                : `Received ${panel} figure.`);
+    if (panel === "detection") picker.setup(msg);
+  }
+
+  /* ---------- Picking molecules / obstacles (molpick.js) ---------- */
+  // "Use selection": selected items -> mol_candidates (used by Assignment), the rest -> mol_obs;
+  // nothing selected -> the detected split.
+  const picker = MolPicker.create({
+    card: document.querySelector('.result-card[data-panel="detection"]'),
+    log,
+    onApply: (label) => {
+      if (conn_assem.send({ action: "start", params: collectParams("apply_selection") })) {
+        setRunningState(true); log(`${label} requested...`);
+      }
+    },
+  });
+
+  /* ---------- Parameters ---------- */
+  // task: "assemble" (full run), "scan" (single scan only), "detect" (molecule detection only)
+  function collectParams(task = "assem") {
+    const moveMode = radio("move_mode");
+    const params = {
+      task,
+
+      // Assemble region
+
+      scan_center_x: num("scan_center_x"), scan_center_y: num("scan_center_y"),
+      scan_w: num("scan_w"), scan_h: num("scan_h"),
+      channel: int("channel"), steps: int("steps"),
+
+      // Detection
+      mol_min_area: num("mol_min_area"), mol_max_area: num("mol_max_area"),
+      ...picker.params(),   // the selection picked on the Detection image
+
+      // Move
+      move_mode: moveMode,
+
+      // Assemble
+      trajectory_mode: $("trajectory_mode").value,
+    };
+
+    if (moveMode === "constant_current") {
+      params.bias = num("cc_bias");
+      params.setpoint = num("cc_setpoint");
+    } else {
+      params.bias = num("ch_bias");
+      params.z_offset = num("ch_z_offset");
+    }
+    return params;
+  }
+
+  /* ---------- WebSocket (same code as scan_mode.html and move_mode.html) ---------- */
+  function connectRunner(name, handlers = {}) {
+    let ws;
+
+    function connect() {
+      log("Connecting to server...");
+      ws = new WebSocket(`ws://${location.host}/ws/${name}`);
+
+      ws.onopen = () => { setConnected(true); log("Connected to server."); };
+      ws.onclose = () => {
+        setConnected(false);
+        setRunningState(false);
+        log("Connection closed. Retrying in 2 s...");
+        setTimeout(connect, 2000);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        switch (msg.type) {
+          case "log":    log(msg.data); break;
+          case "result": handlers.onResult ? handlers.onResult(msg) : log("Result received."); break;
+          case "status": log(msg.message); setRunningState(false); break;
+          case "error":  log("ERROR: " + msg.data, true); setRunningState(false); break;
+          case "selection": handlers.onSelection && handlers.onSelection(msg); break;
+          default:       log(`Unknown message type: ${msg.type}`, true);
+        }
+      };
+    }
+
+    function send(payload) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        log("Not connected to backend.", true);
+        return false;
+      }
+      ws.send(JSON.stringify(payload));
+      return true;
+    }
+
+    connect();
+    return { send };
+  }
+
+  /* ---------- Main ---------- */
+  const conn_assem = connectRunner("assem", { onResult: showResult, onSelection: picker.onApplied });
+
+  $("startBtn").addEventListener("click", () => {
+    if (conn_assem.send({ action: "start", params: collectParams() })) setRunningState(true);
+  });
+  $("stopBtn").addEventListener("click", () => {
+    if (conn_assem.send({ action: "stop" })) log("Stop requested. Finishing the current step...");
+  });
+  $("scanBtn").addEventListener("click", () => {
+    if (conn_assem.send({ action: "start", params: collectParams("scan") })) {
+      setRunningState(true); log("Scan requested...");
+    }
+  });
+  $("detectBtn").addEventListener("click", () => {
+    if (conn_assem.send({ action: "start", params: collectParams("detect") })) {
+      setRunningState(true); log("Molecule detection requested...");
+    }
+  });
+  $("assignBtn").addEventListener("click", () => {
+    if (conn_assem.send({ action: "start", params: collectParams("assign") })) {
+      setRunningState(true); log("Molecule assignment requested...");
+    }
+  });
+  $("planpathBtn").addEventListener("click", () => {
+    if (conn_assem.send({ action: "start", params: collectParams("planpath") })) {
+      setRunningState(true); log("Path planning requested...");
+    }
+  });
+  $("assemBtn").addEventListener("click", () => {
+    if (conn_assem.send({ action: "start", params: collectParams("assem") })) {
+      setRunningState(true); log("Assembly requested...");
+    }
+  });
+  $("scannextBtn").addEventListener("click", () => {
+    if (conn_assem.send({ action: "start", params: collectParams("scannext") })) {
+      setRunningState(true); log("Next scan requested...");
+    }
+  });
+  $("scanfinalBtn").addEventListener("click", () => {
+    if (conn_assem.send({ action: "start", params: collectParams("scan_final") })) {
+      setRunningState(true); log("Final scan requested...");
+    }
+  });   
+  
+
+
+  // Send either pasted goal coordinates or the contents of a .dat file.
+  function submitGoalCoordinates(content, filename) {
+    if (!content.trim()) {
+      log("Paste coordinate pairs or choose a .dat file first.", true);
+      return;
+    }
+    const params = { ...collectParams("upload_goal"), goal_filename: filename, goal_content: content };
+    if (conn_assem.send({ action: "start", params })) {
+      setRunningState(true);
+      log(`Loading goal coordinates from ${filename}...`);
+    }
+  }
+
+  $("goalPasteBtn").addEventListener("click", () => {
+    submitGoalCoordinates($("goalCoordinates").value, "pasted coordinates");
+  });
+  $("goalUploadBtn").addEventListener("click", () => $("goalFile").click());
+  $("goalFile").addEventListener("change", async () => {
+    const file = $("goalFile").files[0];
+    if (!file) return;
+    $("goalFileName").textContent = `Selected: ${file.name}`;
+    try {
+      const content = await file.text();
+      submitGoalCoordinates(content, file.name);
+    } catch (error) {
+      log(`Could not read ${file.name}: ${error.message}`, true);
+    }
+    $("goalFile").value = "";   // allow re-uploading the same file
+  });
+  $("clearLogBtn").addEventListener("click", () => { $("logs").innerHTML = ""; });
+  document.querySelectorAll('input[name="move_mode"]').forEach(r =>
+    r.addEventListener("change", updateModeParams));
+
+  updateModeParams();
+</script>
+<a class="back-to-top" href="#page-top" aria-label="Back to top">&#8593; Top</a>
+<footer class="site-footer"><p>&copy; AutoOSS Control (Nanonis, STM). All rights reserved.</p></footer>
+</body>
+</html>

@@ -1,0 +1,281 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="common.css?v=6">
+  <script src="connection.js?v=3" defer></script>
+  <script src="defaults.js" data-init="init/formtip/init.dat" defer></script>
+  <title>AutoOSS | Form tip</title>
+  <style>
+    .workflow-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px;
+    }
+    .workflow-figure { margin: 0; text-align: center; }
+    .workflow-figure img {
+      display: block; width: 100%; max-height: 320px; object-fit: contain;
+      border: 1px solid var(--border); border-radius: var(--radius); background: #fafafa;
+    }
+    .workflow-figure figcaption { margin-top: 6px; color: var(--muted); font-size: 12px; }
+    .workflow-panel { padding: 14px 20px; }
+    .workflow-panel summary { cursor: pointer; font-size: 14px; font-weight: 700; }
+    .workflow-panel[open] summary { margin-bottom: 14px; }
+    .formtip-results { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+    .formtip-results .result-card .frame { aspect-ratio: 4 / 3; }
+    .mode-params { margin-top: 12px; }
+    .mode-switch { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; }
+    .mode-switch label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .mode-switch input { margin: 0; }
+  </style>
+</head>
+<body>
+<nav id="page-top" class="site-nav" aria-label="Main navigation">
+  <a class="site-brand" href="main.html">AutoOSS<img src="images/main_images/AutoOSS logo.png" alt=""></a>
+  <div class="site-nav-links">
+    <a href="main.html">Dashboard</a>
+    <a href="scanone_mode.html">Scan one</a>
+    <a href="scan_mode.html">Scan</a>
+    <a href="move_mode.html">Move</a>
+    <a href="diss_mode.html">Dissociate</a>
+    <a href="assem_mode.html">Assemble</a>
+    <a href="formtip_mode.html" aria-current="page">Form tip</a>
+  </div>
+</nav>
+
+<header class="module-header">
+  <h1>Form tip</h1>
+</header>
+
+<main class="layout">
+  <aside class="panel controls">
+    <fieldset>
+      <legend>Scan region</legend>
+      <div class="subhead">Bounds (nm)</div>
+      <div class="grid-2">
+        <div class="field"><label for="bound_x_min">X min</label><input type="number" id="bound_x_min" value="-300"></div>
+        <div class="field"><label for="bound_x_max">X max</label><input type="number" id="bound_x_max" value="300"></div>
+        <div class="field"><label for="bound_y_min">Y min</label><input type="number" id="bound_y_min" value="-300"></div>
+        <div class="field"><label for="bound_y_max">Y max</label><input type="number" id="bound_y_max" value="310"></div>
+      </div>
+
+      <div class="subhead">Frame (nm)</div>
+      <div class="grid-2">
+        <div class="field"><label for="scan_center_x">Center X</label><input type="number" id="scan_center_x" value="0"></div>
+        <div class="field"><label for="scan_center_y">Center Y</label><input type="number" id="scan_center_y" value="0"></div>
+        <div class="field"><label for="scan_w">Width</label><input type="number" id="scan_w" value="200"></div>
+        <div class="field"><label for="scan_h">Height</label><input type="number" id="scan_h" value="200"></div>
+      </div>
+
+      <div class="subhead">Acquisition</div>
+      <div class="grid-2">
+        <div class="field"><label for="channel">Channel</label><input type="number" id="channel" value="30"></div>
+        <div class="field"><label for="steps">Steps</label><input type="number" id="steps" value="20"></div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Molecule detection</legend>
+      <div class="grid-2">
+        <div class="field"><label for="mol_min_area">Min area</label><input type="number" step="0.1" id="mol_min_area" value="0.1"></div>
+        <div class="field"><label for="mol_max_area">Max area</label><input type="number" step="0.1" id="mol_max_area" value="10.0"></div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Scan mode</legend>
+      <div class="mode-switch">
+        <label><input type="radio" name="scan_mode" value="constant_current" checked> Constant current</label>
+        <label><input type="radio" name="scan_mode" value="constant_height"> Constant height</label>
+      </div>
+
+      <div class="mode-params" data-mode="constant_current">
+        <div class="grid-2">
+          <div class="field"><label for="cc_bias">Bias (mV)</label><input type="number" id="cc_bias" value="100" step="any"></div>
+          <div class="field"><label for="cc_setpoint">Setpoint (pA)</label><input type="number" id="cc_setpoint" value="15" step="any"></div>
+        </div>
+      </div>
+
+      <div class="mode-params" data-mode="constant_height" hidden>
+        <div class="grid-2">
+          <div class="field"><label for="ch_bias">Bias (mV)</label><input type="number" id="ch_bias" value="2" step="any"></div>
+          <div class="field"><label for="ch_z_offset">Z offset (pm)</label><input type="number" id="ch_z_offset" value="0" step="any"></div>
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="actions">
+      <button class="btn-start" id="startBtn" type="button">Start</button>
+      <button class="btn-stop" id="stopBtn" type="button" disabled>Stop</button>
+    </div>
+  </aside>
+
+  <section class="display">
+    <details class="panel workflow-panel">
+      <summary>Workflow diagrams</summary>
+      <div class="workflow-grid">
+        <figure class="workflow-figure">
+          <img src="images/formtip_images/Fig1_whole_web.png" alt="Form tip workflow overview">
+          <figcaption>Tip forming workflow</figcaption>
+        </figure>
+        <figure class="workflow-figure">
+          <img src="images/formtip_images/Fig4_AI_web.png" alt="Automated form tip workflow">
+          <figcaption>Automated workflow</figcaption>
+        </figure>
+      </div>
+    </details>
+
+    <div class="panel">
+      <h2>Results</h2>
+      <div class="results-grid formtip-results">
+        <div class="result-card" data-panel="scan-before">
+          <h3>Scan image</h3><div class="meta"></div>
+          <div class="frame"><img src="images/formtip_images/scan_before.png" alt="Scan image before tip forming"><span class="placeholder">Waiting for scan</span></div>
+        </div>
+        <div class="result-card" data-panel="form-tip-iz">
+          <h3>Form tip (I(z))</h3><div class="meta"></div>
+          <div class="frame"><img src="images/formtip_images/formtip_iz.png" alt="Form tip I(z) curve"><span class="placeholder">Waiting for curve</span></div>
+        </div>
+        <div class="result-card" data-panel="didv">
+          <h3>dI/dV</h3><div class="meta"></div>
+          <div class="frame"><img src="images/formtip_images/didv.png" alt="dI/dV curve"><span class="placeholder">Waiting for curve</span></div>
+        </div>
+        <div class="result-card" data-panel="iz">
+          <h3>I(z)</h3><div class="meta"></div>
+          <div class="frame"><img src="images/formtip_images/iz.png" alt="I(z) curve"><span class="placeholder">Waiting for curve</span></div>
+        </div>
+        <div class="result-card" data-panel="scan-after">
+          <h3>Scan next image </h3><div class="meta"></div>
+          <div class="frame"><img src="images/formtip_images/scan_after.png" alt="Scan image after tip forming"><span class="placeholder">Waiting for scan</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="console-head"><h2>Console log</h2></div>
+      <div id="logs">Connecting to server...</div>
+    </div>
+  </section>
+</main>
+
+<script>
+  let ws;
+
+  function connectWS() {
+    ws = new WebSocket(`ws://${location.host}/ws/tipform`);
+
+    ws.onopen = () => log("Connected to Nanonis Controller Backend.");
+    ws.onclose = () => {
+      log("Connection closed. Retrying...");
+      setTimeout(connectWS, 2000);
+    };
+
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+
+      if (msg.type === "log") {
+        log(msg.data);
+      } else if (msg.type === "result") {
+        showResult(msg);
+      } else if (msg.type === "status") {
+        log(msg.message);
+        setRunningState(false);
+      } else if (msg.type === "error") {
+        log("ERROR: " + msg.data);
+        setRunningState(false);
+      }
+    };
+  }
+
+  function log(text) {
+    const logsDiv = document.getElementById("logs");
+    const line = document.createElement("div");
+    line.textContent = "> " + text;
+    logsDiv.appendChild(line);
+    logsDiv.scrollTop = logsDiv.scrollHeight;
+  }
+
+  const resultPanelAliases = {
+    scan: "scan-before", scanbefore: "scan-before", scaninitial: "scan-before", initialscan: "scan-before",
+    formtip: "form-tip-iz", formtipiz: "form-tip-iz", formtipcurve: "form-tip-iz", tipiz: "form-tip-iz",
+    didv: "didv", differentialconductance: "didv",
+    iz: "iz", currentheight: "iz",
+    scanafter: "scan-after", finalscan: "scan-after", endscan: "scan-after"
+  };
+  let nextUnnamedResult = 0;
+
+  function showResult(msg) {
+    const rawPanel = String(msg.panel || msg.name || "");
+    const panelKey = rawPanel.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const unnamedPanels = ["scan-before", "form-tip-iz", "didv", "iz", "scan-after"];
+    const target = resultPanelAliases[panelKey] || (!panelKey ? unnamedPanels[nextUnnamedResult++] : null);
+    const card = target && document.querySelector(`.result-card[data-panel="${target}"]`);
+    if (!card || !msg.image) {
+      log(`Could not display result for panel "${rawPanel || "unnamed"}".`);
+      return;
+    }
+    card.querySelector("img").src = msg.image;
+    card.querySelector(".meta").textContent = msg.meta || "";
+  }
+
+  function startFormtip() {
+    const mode = getScanMode();
+    const params = {
+      bound_x_min: parseFloat(document.getElementById("bound_x_min").value),
+      bound_x_max: parseFloat(document.getElementById("bound_x_max").value),
+      bound_y_min: parseFloat(document.getElementById("bound_y_min").value),
+      bound_y_max: parseFloat(document.getElementById("bound_y_max").value),
+      scan_center_x: parseFloat(document.getElementById("scan_center_x").value),
+      scan_center_y: parseFloat(document.getElementById("scan_center_y").value),
+      scan_w: parseFloat(document.getElementById("scan_w").value),
+      scan_h: parseFloat(document.getElementById("scan_h").value),
+      channel: parseInt(document.getElementById("channel").value, 10),
+      steps: parseInt(document.getElementById("steps").value, 10),
+      mol_min_area: parseFloat(document.getElementById("mol_min_area").value),
+      mol_max_area: parseFloat(document.getElementById("mol_max_area").value)
+    };
+
+    if (mode === "constant_current") {
+      params.bias = parseFloat(document.getElementById("cc_bias").value);
+      params.setpoint = parseFloat(document.getElementById("cc_setpoint").value);
+    } else {
+      params.bias = parseFloat(document.getElementById("ch_bias").value);
+      params.z_offset = parseFloat(document.getElementById("ch_z_offset").value);
+    }
+    ws.send(JSON.stringify({ action: "start", params }));
+    setRunningState(true);
+  }
+
+  function stopFormtip() {
+    ws.send(JSON.stringify({ action: "stop" }));
+    setRunningState(false);
+  }
+
+  function setRunningState(running) {
+    document.getElementById("startBtn").disabled = running;
+    document.getElementById("stopBtn").disabled = !running;
+  }
+
+  function getScanMode() {
+    return document.querySelector('input[name="scan_mode"]:checked').value;
+  }
+
+  function updateModeParams() {
+    const mode = getScanMode();
+    document.querySelectorAll(".mode-params").forEach(section => {
+      section.hidden = section.dataset.mode !== mode;
+    });
+  }
+
+  document.querySelectorAll('input[name="scan_mode"]').forEach(radio => {
+    radio.addEventListener("change", updateModeParams);
+  });
+  updateModeParams();
+  document.getElementById("startBtn").addEventListener("click", startFormtip);
+  document.getElementById("stopBtn").addEventListener("click", stopFormtip);
+  connectWS();
+</script>
+
+<a class="back-to-top" href="#page-top" aria-label="Back to top">&#8593; Top</a>
+<footer class="site-footer"><p>&copy; AutoOSS Control (Nanonis, STM). All rights reserved.</p></footer>
+</body>
+</html>

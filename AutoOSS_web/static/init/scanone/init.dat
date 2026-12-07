@@ -1,0 +1,32 @@
+﻿{
+    "values":  {
+                   "bound_x_min":  "-200",
+                   "bound_x_max":  "200",
+                   "bound_y_min":  "-200",
+                   "bound_y_max":  "200",
+                   "scan_center_x":  "0",
+                   "scan_center_y":  "0",
+                   "scan_w":  "20",
+                   "scan_h":  "20",
+                   "channel":  "30",
+                   "steps":  "20",
+                   "tip_form_center":  "[[-300, -300], [-300, 300]]",
+                   "tip_form_radius":  "10",
+                   "tip_form_number":  "3",
+                   "mol_min_area":  "2",
+                   "mol_max_area":  "10.0",
+                   "mol_number":  "1",
+                   "scan_variable":  "Scan_speed"
+               },
+    "scan_variable_values":  {
+                                "Scan_speed":  [10, 20, 50, 100],
+                                "Scan_bias":  [-1, -0.5, 0.5, 1],
+                                "Scan_current":  [10, 50, 100],
+                                "Scan_height":  [0.5, 1, 2],
+                                "Scan_proportional_gain":  [1, 5, 10],
+                                "Scan_time_constant":  [50, 100, 200]
+                            },
+    "radios":  {
+
+               }
+}

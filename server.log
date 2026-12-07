@@ -1,0 +1,58 @@
+Not connected to a Nanonis yet: connect from the Dashboard.
+INFO:     127.0.0.1:62528 - "GET / HTTP/1.1" 307 Temporary Redirect
+INFO:     127.0.0.1:62528 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62528 - "GET / HTTP/1.1" 307 Temporary Redirect
+INFO:     127.0.0.1:62528 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62528 - "GET /favicon.ico HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:62528 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60114 - "GET /init/scan/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:60114 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62528 - "GET /init/scanone/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:60114 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62528 - "GET /init/scan/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62528 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60114 - "GET /init/move/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:60114 - "GET /images/diss_images/s.png HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:62528 - "GET /images/diss_images/initial.png HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:62167 - "GET /images/diss_images/current.png HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:49815 - "GET /images/diss_images/signal.png HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:49815 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62167 - "GET /init/diss/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62167 - "GET /assem_mode.html HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:49815 - "GET /images/assem_images/image5.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62167 - "GET /images/assem_images/Fig1_overview_clean.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62167 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49815 - "GET /init/assemble/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62167 - "GET /formtip_mode.html HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62167 - "GET /images/formtip_images/Fig1_whole_web.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:49815 - "GET /images/formtip_images/Fig4_AI_web.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:60114 - "GET /images/formtip_images/formtip_iz.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62528 - "GET /images/formtip_images/scan_before.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62167 - "GET /images/formtip_images/didv.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62621 - "GET /images/formtip_images/iz.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62167 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60114 - "GET /images/formtip_images/scan_after.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62528 - "GET /init/formtip/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62528 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60114 - "GET /init/assemble/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:60114 - "GET /images/diss_images/s.png HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:62528 - "GET /images/diss_images/initial.png HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:62167 - "GET /images/diss_images/current.png HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:49815 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62621 - "GET /images/diss_images/signal.png HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:62528 - "GET /init/diss/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62528 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62621 - "GET /init/move/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62621 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62528 - "GET /init/scan/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62528 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62621 - "GET /init/scanone/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62621 - "GET /api/connection HTTP/1.1" 200 OK
+Dissociation tip position set to: (-209.99999605919584, -189.99999440438842) nm
+INFO:     127.0.0.1:62621 - "POST /api/connect HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62621 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62528 - "GET /init/scanone/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62528 - "GET /api/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62621 - "GET /init/scan/init.dat HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:64727 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64727 - "GET /scan_mode.html HTTP/1.1" 200 OK

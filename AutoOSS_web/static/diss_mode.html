@@ -1,0 +1,330 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="common.css?v=6">
+<script src="connection.js?v=3" defer></script>
+<script src="defaults.js" data-init="init/diss/init.dat" defer></script>
+<title>AutoOSS | Dissociate</title>
+</head>
+<body>
+<nav id="page-top" class="site-nav" aria-label="Main navigation">
+  <a class="site-brand" href="main.html">AutoOSS<img src="images/main_images/AutoOSS logo.png" alt=""></a>
+  <div class="site-nav-links">
+    <a href="main.html">Dashboard</a>
+    <a href="scanone_mode.html">Scan one</a>
+    <a href="scan_mode.html">Scan</a>
+    <a href="move_mode.html">Move</a>
+    <a href="diss_mode.html" aria-current="page">Dissociate</a>
+    <a href="assem_mode.html">Assemble</a>
+    <a href="formtip_mode.html">Form tip</a>
+  </div>
+</nav>
+
+<header class="module-header">
+  <h1>Dissociate</h1>
+  <div class="header-right">
+    <a href="main.html">All modules</a>
+    <div class="status" id="connStatus"><span class="status-dot"></span><span id="connText">Disconnected</span></div>
+  </div>
+</header>
+
+<main class="layout">
+
+  <!-- ===================== CONTROLS ===================== -->
+  <aside class="panel controls">
+
+    <!-- Diss region -->
+    <fieldset>
+      <legend>Diss region</legend>
+
+      <div class="subhead">Current region</div>
+
+      <div class="actions">
+        <button class="btn-start" id="startUpdateBtn" type="button">Update new region</button>
+        <button class="btn-stop"  id="stopUpdateBtn"  type="button" disabled>Stop</button>
+      </div>
+
+
+      <div class="subhead">Frame</div>
+      <div class="grid-4">
+        <div class="field"><label for="scan_center_x">Center X</label><input type="number" id="scan_center_x" value="0"></div>
+        <div class="field"><label for="scan_center_y">Center Y</label><input type="number" id="scan_center_y" value="0"></div>
+        <div class="field"><label for="scan_w">Width</label><input type="number" id="scan_w" value="200"></div>
+        <div class="field"><label for="scan_h">Height</label><input type="number" id="scan_h" value="200"></div>
+      </div>
+
+      <div class="subhead">Acquisition</div>
+      <div class="grid-2">
+        <div class="field"><label for="channel">Channel</label><input type="number" id="channel" value="30"></div>
+        <div class="field"><label for="steps">Total steps</label><input type="number" id="steps" value="20"></div>
+      </div>
+    </fieldset>
+
+    <!-- Detection -->
+    <fieldset>
+      <legend>Molecule detection</legend>
+      <div class="grid-2">
+        <div class="field"><label for="mol_area_min">mol_area_min</label><input type="number" step="0.1" id="mol_min_area" value="0.1"></div>
+        <div class="field"><label for="mol_area_max">mol_area_max</label><input type="number" step="0.1" id="mol_max_area" value="10.0"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field"><label for="mol_pos_x">mol_pos_x</label><input type="number" step="0.1" id="mol_pos_x" value="0.0"></div>
+        <div class="field"><label for="mol_pos_y">mol_pos_y</label><input type="number" step="0.1" id="mol_pos_y" value="0.0"></div>
+      </div>
+    </fieldset>
+
+
+
+    <!-- Tip reference -->
+    <fieldset>
+      <legend>Tip reference</legend>
+      <div class="grid-4">
+        <div class="field"><label for="Diss_ref_point_x">Diss_ref_point_x</label><input type="number" id="Diss_ref_point_x" value="15" step="any"></div>
+        <div class="field"><label for="Diss_ref_point_y">Diss_ref_point_y</label><input type="number" id="Diss_ref_point_y" value="15" step="any"></div>
+        <div class="field"><label for="Diss_ref_dist_x">Diss_ref_dist_x</label><input type="number" id="Diss_ref_dist_x" value="15" step="any"></div>
+        <div class="field"><label for="Diss_ref_dist_y">Diss_ref_dist_y</label><input type="number" id="Diss_ref_dist_y" value="15" step="any"></div>
+      </div>
+    </fieldset>
+
+    <!-- Tip path -->
+    <fieldset>
+      <legend>Tip position</legend>
+      <div class="grid-2">
+        <div class="field"><label for="Diss_tip_x">Diss_tip_X</label><input type="number" id="Diss_tip_x" value="15" step="any"></div>
+        <div class="field"><label for="Diss_tip_y">Diss_tip_Y</label><input type="number" id="Diss_tip_y" value="15" step="any"></div>
+      </div>
+    </fieldset>
+
+    <!-- Dissociation -->
+    <fieldset>
+      <legend>Dissociation</legend>
+
+      <div class="subhead">Dissociate molecule</div>
+      <div class="grid-2">
+        <div class="field"><label for="Diss_bias">Diss_bias <span class="unit">(V)</span></label><input type="number" id="Diss_bias" value="15" step="any"></div>
+        <div class="field"><label for="Diss_current">Diss_current <span class="unit">(nA)</span></label><input type="number" id="Diss_current" value="100" step="any"></div>
+        
+      </div>
+
+
+    </fieldset>
+
+    <!-- Feedback mode -->
+    <fieldset>
+      <legend>Dissociate mode</legend>
+      <div class="mode-switch" role="radiogroup">
+        <label><input type="radio" name="diss_mode" value="constant_current" checked> Constant current</label>
+        <label><input type="radio" name="diss_mode" value="constant_height"> Constant height</label>
+      </div>
+
+      <div class="mode-params" data-mode="constant_current">
+        <div class="grid-2">
+          <div class="field"><label for="cc_bias">Bias <span class="unit">(mV)</span></label><input type="number" id="cc_bias" value="100" step="any"></div>
+          <div class="field"><label for="cc_setpoint">Setpoint <span class="unit">(pA)</span></label><input type="number" id="cc_setpoint" value="15" step="any"></div>
+        </div>
+      </div>
+
+      <div class="mode-params" data-mode="constant_height" hidden>
+        <div class="grid-2">
+          <div class="field"><label for="ch_bias">Bias <span class="unit">(mV)</span></label><input type="number" id="ch_bias" value="2" step="any"></div>
+          <div class="field"><label for="ch_z_offset">Z offset <span class="unit">(pm)</span></label><input type="number" id="ch_z_offset" value="0" step="any"></div>
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="actions">
+      <button class="btn-start" id="startBtn" type="button">Start diss sequence</button>
+      <button class="btn-stop"  id="stopBtn"  type="button" disabled>Stop</button>
+    </div>
+  </aside>
+
+  <!-- ===================== DISPLAY ===================== -->
+  <section class="display">
+
+    <div class="panel workflow">
+      <h2>Workflow</h2>
+      <img id="workflow-img" src="images/diss_images/s.png" alt="Assembly workflow overview">
+    </div>
+
+    <div class="panel">
+      <h2>Results</h2>
+      <div class="results-grid">
+        <div class="result-card" data-panel="goal">
+          <h3>Initial image</h3><div class="meta"></div>
+          <div class="frame"><img src="images/diss_images/initial.png" alt="Initial configuration"><span class="placeholder">Waiting for data</span></div>
+        </div>
+        <div class="result-card" data-panel="previous">
+          <h3>Current image</h3><div class="meta"></div>
+          <div class="frame"><img src="images/diss_images/current.png" alt="Diss position"><span class="placeholder">Waiting for data</span></div>
+        </div>
+        <div class="result-card" data-panel="signal">
+          <h3>Line profile (diss)</h3><div class="meta"></div>
+          <div class="frame"><img src="images/diss_images/signal.png" alt="Diss signal"><span class="placeholder">Waiting for data</span></div>
+        </div>
+        <div class="result-card" data-panel="current">
+          <h3>Next image</h3><div class="meta"></div>
+          <div class="frame"><img src="images/diss_images/current.png" alt="Next image"><span class="placeholder">Waiting for data</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="console-head">
+        <h2>Console log</h2>
+        <button class="btn-clear" id="clearLogBtn" type="button">Clear</button>
+      </div>
+      <div id="logs"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+  /* ---------- Helpers ---------- */
+  const $ = (id) => document.getElementById(id);
+  const num = (id) => parseFloat($(id).value);
+  const int = (id) => parseInt($(id).value, 10);
+
+  function log(text, isError = false) {
+    const line = document.createElement("div");
+    line.textContent = "> " + text;           // textContent avoids HTML injection from the server
+    if (isError) line.className = "error";
+    $("logs").appendChild(line);
+    $("logs").scrollTop = $("logs").scrollHeight;
+  }
+
+  function setRunningState(running) {
+    $("startBtn").disabled = running;
+    $("stopBtn").disabled = !running;
+  }
+
+  function setConnected(connected) {
+    $("connStatus").classList.toggle("connected", connected);
+    $("connText").textContent = connected ? "Connected" : "Disconnected";
+  }
+
+
+  /* ---------- Diss mode ---------- */
+  function getDissMode() {
+    return document.querySelector('input[name="diss_mode"]:checked').value;
+  }
+
+  function updateModeParams() {
+    const mode = getDissMode();
+    document.querySelectorAll(".mode-params").forEach(el => {
+      el.hidden = el.dataset.mode !== mode;
+    });
+  }
+
+  /* ---------- Results ---------- */
+  // Backend can send msg.panel = "goal" | "previous" | "assignment" | "trajectory" | "current".
+  // If omitted, the image goes to "current" (matches the old single-image behaviour).
+  function showResult(msg) {
+    const panel = msg.panel || "current";
+    const card = document.querySelector(`.result-card[data-panel="${panel}"]`);
+    if (!card) { log(`Unknown result panel "${panel}"`, true); return; }
+    card.querySelector("img").src = msg.image;
+    card.querySelector(".meta").textContent =
+      msg.step !== undefined ? `Step ${msg.step} Â· (${msg.x}, ${msg.y})` : "";
+    log(`Received ${panel} figure for step ${msg.step} at (${msg.x}, ${msg.y})`);
+  }
+
+  /* ---------- Parameters ---------- */
+  function collectParams() {
+    const mode = getDissMode();
+    const params = {
+      // Scan region
+      scan_center_x: num("scan_center_x"), scan_center_y: num("scan_center_y"),
+      scan_w: num("scan_w"), scan_h: num("scan_h"),
+      channel: int("channel"), steps: int("steps"),
+
+      // Detection
+      mol_min_area: num("mol_min_area"), mol_max_area: num("mol_max_area"),
+
+      // Tip position
+      Diss_tip_x: num("Diss_tip_x"), Diss_tip_y: num("Diss_tip_y"),
+
+      // Tip reference
+      Diss_ref_point_x: num("Diss_ref_point_x"), Diss_ref_point_y: num("Diss_ref_point_y"),
+      Diss_ref_dist_x: num("Diss_ref_dist_x"), Diss_ref_dist_y: num("Diss_ref_dist_y"), 
+      // Diss_ref_angle: num("Diss_ref_angle"),
+
+      // Dissociation
+      diss_bias: num("Diss_bias"), diss_current: num("Diss_current"),
+
+      // Mode
+      diss_mode: mode
+    };
+
+    if (mode === "constant_current") {
+      params.bias = num("cc_bias");
+      params.setpoint = num("cc_setpoint");
+    } else {
+      params.bias = num("ch_bias");
+      params.z_offset = num("ch_z_offset");
+    }
+    return params;
+  }
+
+  /* ---------- WebSocket ---------- */
+
+    function connectRunner(name, handlers = {}) {
+    let ws;
+
+    function connect() {
+        log("Connecting to server...");
+        ws = new WebSocket(`ws://${location.host}/ws/${name}`);
+
+        ws.onopen = () => { setConnected(true); log("Connected to server."); };
+        ws.onclose = () => {
+        setConnected(false);
+        setRunningState(false);
+        log("Connection closed. Retrying in 2 s...");
+        setTimeout(connect, 2000);
+        };
+
+        ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        switch (msg.type) {
+            case "log":    log(msg.data); break;
+            case "result": handlers.onResult ? handlers.onResult(msg) : log("Result received."); break;
+            case "status": log(msg.message); setRunningState(false); break;
+            case "error":  log("ERROR: " + msg.data, true); setRunningState(false); break;
+            default:       log(`Unknown message type: ${msg.type}`, true);
+        }
+        };
+    }
+
+    function send(payload) {
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+        log("Not connected to backend.", true);
+        return false;
+        }
+        ws.send(JSON.stringify(payload));
+        return true;
+    }
+
+    connect();
+    return { send };
+    }
+
+    const conn_move = connectRunner("diss", { onResult: showResult });
+
+    $("startBtn").addEventListener("click", () => {
+        if (conn_move.send({ action: "start", params: collectParams() })) setRunningState(true);
+    });
+    $("stopBtn").addEventListener("click", () => {
+        if (conn_move.send({ action: "stop" })) setRunningState(false);
+    });
+    $("clearLogBtn").addEventListener("click", () => { $("logs").innerHTML = ""; });
+    document.querySelectorAll('input[name="diss_mode"]').forEach(r =>
+        r.addEventListener("change", updateModeParams));
+    updateModeParams();
+
+</script>
+<a class="back-to-top" href="#page-top" aria-label="Back to top">&#8593; Top</a>
+<footer class="site-footer"><p>&copy; AutoOSS Control (Nanonis, STM). All rights reserved.</p></footer>
+</body>
+</html>

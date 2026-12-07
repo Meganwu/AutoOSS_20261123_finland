@@ -1,0 +1,267 @@
+!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="common.css?v=17">
+<script src="connection.js?v=3" defer></script>
+<script src="molpick.js?v=10"></script>
+<script src="zoom.js?v=4" defer></script>
+<script src="defaults.js" data-init="init/scan/init.dat" defer></script>
+<title>AutoOSS | Scan</title>
+<style>
+  .results-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .btn-card {
+    width: 100%; margin-top: 8px; padding: 7px; font-size: 12px;
+    background: var(--button-primary); color: var(--button-primary-text); border-color: #c9dfd0;
+  }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 12px; cursor: pointer; }
+  .hint { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  .progress { margin-top: 16px; font-size: 12px; color: var(--muted); }
+  .progress-bar { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  .progress-fill { height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
+
+</style>
+</head>
+<body>
+<nav id="page-top" class="site-nav" aria-label="Main navigation">
+  <a class="site-brand" href="main.html">AutoOSS<img src="images/main_images/AutoOSS logo.png" alt=""></a>
+  <div class="site-nav-links">
+    <a href="main.html">Dashboard</a>
+    <a href="scanone_mode.html">Scan one</a>
+    <a href="scan_mode.html" aria-current="page">Scan</a>
+    <a href="move_mode.html">Move</a>
+    <a href="diss_mode.html">Dissociate</a>
+    <a href="assem_mode.html">Assemble</a>
+    <a href="formtip_mode.html">Form tip</a>
+  </div>
+</nav>
+
+<header class="module-header">
+  <h1>Scan</h1>
+  <div class="status" id="connStatus"><span class="status-dot"></span><span id="connText">Disconnected</span></div>
+</header>
+
+<main class="layout">
+
+  <!-- ===================== CONTROLS ===================== -->
+  <aside class="panel controls">
+
+    <fieldset>
+      <legend>Scan region</legend>
+      <p class="hint">Start scan moves the frame over the bounds, one region per step,
+        and continues from the last region on the next run.</p>
+
+      <div class="subhead">Bounds (nm)</div>
+      <div class="grid-4">
+        <div class="field"><label for="bound_x_min">X min</label><input type="number" id="bound_x_min" value="-200" step="any"></div>
+        <div class="field"><label for="bound_x_max">X max</label><input type="number" id="bound_x_max" value="200" step="any"></div>
+        <div class="field"><label for="bound_y_min">Y min</label><input type="number" id="bound_y_min" value="-200" step="any"></div>
+        <div class="field"><label for="bound_y_max">Y max</label><input type="number" id="bound_y_max" value="200" step="any"></div>
+      </div>
+
+      <div class="subhead">Frame size (nm)</div>
+      <div class="grid-2">
+        <div class="field"><label for="scan_w">Width</label><input type="number" id="scan_w" value="20" min="0" step="any"></div>
+        <div class="field"><label for="scan_h">Height</label><input type="number" id="scan_h" value="20" min="0" step="any"></div>
+      </div>
+
+      <div class="subhead">Acquisition</div>
+      <div class="grid-2">
+        <div class="field"><label for="channel">Channel</label><input type="number" id="channel" value="30"></div>
+        <div class="field"><label for="steps">Total steps</label><input type="number" id="steps" value="20" min="1"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="restart"> Start from the first region</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Molecule detection</legend>
+      <div class="grid-2">
+        <div class="field"><label for="mol_min_area">Min area <span class="unit">(nm&sup2;)</span></label><input type="number" step="0.1" id="mol_min_area" value="2.0"></div>
+        <div class="field"><label for="mol_max_area">Max area <span class="unit">(nm&sup2;)</span></label><input type="number" step="0.1" id="mol_max_area" value="10.0"></div>
+      </div>
+    </fieldset>
+
+    <div class="actions">
+      <button class="btn-start" id="startBtn" type="button">Start scan</button>
+      <button class="btn-stop"  id="stopBtn"  type="button" disabled>Stop</button>
+    </div>
+
+    <div class="progress">
+      <span id="progressText">Not started</span>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+  </aside>
+
+  <!-- ===================== DISPLAY ===================== -->
+  <section class="display">
+
+    <div class="panel">
+      <h2>Results</h2>
+      <div class="results-grid">
+        <div class="result-card" data-panel="scan">
+          <h3>Scan</h3><div class="meta"></div>
+          <div class="frame"><img alt="Latest scan"><span class="placeholder">Waiting for the first scan</span></div>
+          <button class="btn-card" id="scanBtn" type="button" title="One scan of the frame currently set in Nanonis">Scan current frame</button>
+        </div>
+        <div class="result-card" data-panel="detection">
+          <h3>Detection</h3><div class="meta"></div>
+          <div class="frame"><img alt="Detected molecules"><span class="placeholder">Scan first, then click Detect</span></div>
+          <button class="btn-card" id="detectBtn" type="button">Detect molecules</button>
+          <!-- molpick.js adds the overlay and the molecule / obstacle list here -->
+
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="console-head">
+        <h2>Console log</h2>
+        <button class="btn-clear" id="clearLogBtn" type="button">Clear</button>
+      </div>
+      <div id="logs"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+  /* ---------- Helpers ---------- */
+  const $ = (id) => document.getElementById(id);
+  const num = (id) => parseFloat($(id).value);
+  const int = (id) => parseInt($(id).value, 10);
+
+  function log(text, isError = false) {
+    const line = document.createElement("div");
+    line.textContent = "> " + text;
+    if (isError) line.className = "error";
+    $("logs").appendChild(line);
+    $("logs").scrollTop = $("logs").scrollHeight;
+  }
+
+  function setRunningState(running) {
+    ["startBtn", "scanBtn", "detectBtn"].forEach(id => $(id).disabled = running);
+    $("stopBtn").disabled = !running;
+    picker.setBusy(running);
+  }
+
+  function setConnected(connected) {
+    $("connStatus").classList.toggle("connected", connected);
+    $("connText").textContent = connected ? "Connected" : "Disconnected";
+  }
+
+  function setProgress(step, total) {
+    $("progressFill").style.width = (total ? Math.min(100, (step / total) * 100) : 0) + "%";
+    $("progressText").textContent = total ? `Step ${step} of ${total}` : "Not started";
+  }
+
+  /* ---------- Results ---------- */
+  // Backend sends msg.panel = "scan" | "detection"; the repeated scan adds step/total.
+  function showResult(msg) {
+    const card = document.querySelector(`.result-card[data-panel="${msg.panel}"]`);
+    if (!card) { log(`Unknown result panel "${msg.panel}"`, true); return; }
+    card.querySelector("img").src = msg.image;
+    const step = msg.step !== undefined ? `Step ${msg.step} of ${msg.total}: ` : "";
+    card.querySelector(".meta").textContent = step + (msg.meta || "");
+    if (msg.step !== undefined) setProgress(msg.step, msg.total);
+    log(`Received ${msg.panel} figure` + (step ? ` (step ${msg.step} of ${msg.total})` : "") + ".");
+    if (msg.panel === "detection") picker.setup(msg);
+  }
+
+  /* ---------- Picking molecules / obstacles (molpick.js) ---------- */
+  // "Use selection": selected items -> mol_candidates, the rest -> mol_obs;
+  // nothing selected -> the detected split.
+  const picker = MolPicker.create({
+    card: document.querySelector('.result-card[data-panel="detection"]'),
+    log,
+    onApply: (label) => startTask("apply_selection", label),
+  });
+
+  /* ---------- Parameters (keys match ScanRunner) ---------- */
+  function collectParams(task) {
+    return {
+      task,
+      bound_x_min: num("bound_x_min"), bound_x_max: num("bound_x_max"),
+      bound_y_min: num("bound_y_min"), bound_y_max: num("bound_y_max"),
+      scan_w: num("scan_w"), scan_h: num("scan_h"),
+      channel: int("channel"), steps: int("steps"),
+      restart: $("restart").checked,
+      mol_min_area: num("mol_min_area"), mol_max_area: num("mol_max_area"),
+      ...picker.params(),   // the selection picked on the Detection image
+    };
+  }
+
+  /* ---------- WebSocket (same code as the other module pages) ---------- */
+  function connectRunner(name, handlers = {}) {
+    let ws;
+
+    function connect() {
+      log("Connecting to server...");
+      ws = new WebSocket(`ws://${location.host}/ws/${name}`);
+
+      ws.onopen = () => { setConnected(true); log("Connected to server."); };
+      ws.onclose = () => {
+        setConnected(false);
+        setRunningState(false);
+        log("Connection closed. Retrying in 2 s...");
+        setTimeout(connect, 2000);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        switch (msg.type) {
+          case "log":    log(msg.data); break;
+          case "result": handlers.onResult ? handlers.onResult(msg) : log("Result received."); break;
+          case "status": log(msg.message); setRunningState(false); break;
+          case "error":  log("ERROR: " + msg.data, true); setRunningState(false); break;
+          case "selection": handlers.onSelection && handlers.onSelection(msg); break;
+          default:       log(`Unknown message type: ${msg.type}`, true);
+        }
+      };
+    }
+
+    function send(payload) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        log("Not connected to backend.", true);
+        return false;
+      }
+      ws.send(JSON.stringify(payload));
+      return true;
+    }
+
+    connect();
+    return { send };
+  }
+
+  /* ---------- Main ---------- */
+  const conn_scan = connectRunner("scan", { onResult: showResult, onSelection: picker.onApplied });
+
+  function startTask(task, label) {
+    if (conn_scan.send({ action: "start", params: collectParams(task) })) {
+      setRunningState(true);
+      log(`${label} requested...`);
+      return true;
+    }
+    return false;
+  }
+
+  $("startBtn").addEventListener("click", () => {
+    const p = collectParams("grid_scan");
+    if (!(p.scan_w > 0 && p.scan_h > 0)) { log("Width and height must be larger than 0.", true); return; }
+    if (!(p.bound_x_max > p.bound_x_min && p.bound_y_max > p.bound_y_min)) { log("Each max bound must be larger than its min.", true); return; }
+    if (!(p.steps >= 1)) { log("Total steps must be at least 1.", true); return; }
+    if (startTask("grid_scan", `Repeated scan (${p.steps} steps)`)) {
+      setProgress(0, p.steps);
+      $("restart").checked = false;   // only restart once; later runs continue
+    }
+  });
+  $("scanBtn").addEventListener("click", () => startTask("scan", "Scan of the current frame"));
+  $("detectBtn").addEventListener("click", () => startTask("detect", "Molecule detection"));
+  $("stopBtn").addEventListener("click", () => {
+    if (conn_scan.send({ action: "stop" })) log("Stop requested. Finishing the current step...");
+  });
+  $("clearLogBtn").addEventListener("click", () => { $("logs").innerHTML = ""; });
+</script>
+<a class="back-to-top" href="#page-top" aria-label="Back to top">&#8593; Top</a>
+<footer class="site-footer"><p>&copy; AutoOSS Control (Nanonis, STM). All rights reserved.</p></footer>
+</body>
+</html>

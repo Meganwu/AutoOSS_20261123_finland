@@ -1,0 +1,32 @@
+﻿{
+    "values":  {
+                   "bound_x_min":  "-200",
+                   "bound_x_max":  "200",
+                   "bound_y_min":  "-200",
+                   "bound_y_max":  "200",
+                   "scan_center_x":  "0",
+                   "scan_center_y":  "0",
+                   "scan_w":  "20",
+                   "scan_h":  "20",
+                   "channel":  "30",
+                   "steps":  "20",
+                   "mol_min_area":  "2",
+                   "mol_max_area":  "10.0",
+                   "tip_start_x":  "15",
+                   "tip_start_y":  "15",
+                   "tip_end_x":  "15",
+                   "tip_end_y":  "15",
+                   "move_bias":  "15",
+                   "move_current":  "100",
+                   "move_speed":  "100",
+                   "drop_bias":  "15",
+                   "drop_current":  "100",
+                   "cc_bias":  "100",
+                   "cc_setpoint":  "15",
+                   "ch_bias":  "2",
+                   "ch_z_offset":  "0"
+               },
+    "radios":  {
+                   "move_mode":  "constant_current"
+               }
+}

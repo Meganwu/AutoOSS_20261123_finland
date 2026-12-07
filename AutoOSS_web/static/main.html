@@ -1,0 +1,153 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="common.css?v=6">
+  <script src="connection.js?v=3" defer></script>
+  <title>AutoOSS | Modules</title>
+  <style>
+  body { padding: 24px; }
+  .site-nav { margin: -24px -24px 24px; }
+  header, main { max-width: 1200px; margin: 0 auto; }
+  header { margin-bottom: 20px; }
+  h1 { margin: 0; font-size: 22px; }
+  .intro { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+  .logo { margin-bottom: 20px; text-align: center; }
+  .logo img { max-width: 100%; max-height: 150px; object-fit: contain; }
+  .dashboard .module-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  @media (max-width: 1000px) {
+    .dashboard .module-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  /* Connect panel */
+  .connect-panel { margin-bottom: 20px; scroll-margin-top: 90px; }
+  .connect-panel h2 { margin: 0 0 4px; font-size: 16px; }
+  .connect-panel .hint { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+  .connect-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
+  .folders-grid { grid-template-columns: 1fr 1fr auto; margin-top: 10px; align-items: end; }
+  .folders-save button { padding: 7px 14px; border-color: var(--border); }
+  .dir-row { display: flex; gap: 6px; }
+  .dir-row input { flex: 1 1 auto; min-width: 0; }
+  .btn-browse { flex: 0 0 auto; padding: 6px 10px; font-size: 13px; border-color: var(--border); }
+  /* Folder picker window */
+  .dir-modal[hidden] { display: none; }
+  .dir-modal { position: fixed; inset: 0; z-index: 1000; background: rgba(20, 26, 34, 0.45);
+    display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .dir-dialog { background: var(--surface, #fff); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.25);
+    width: min(680px, 100%); max-height: 86vh; display: flex; flex-direction: column; }
+  .dir-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .dir-head h3 { margin: 0; font-size: 15px; }
+  .dir-head .dir-x { padding: 2px 10px; font-size: 18px; line-height: 1; background: transparent; }
+  .dir-bar { display: flex; gap: 6px; padding: 10px 16px 6px; }
+  .dir-bar input { flex: 1 1 auto; min-width: 0; padding: 6px 8px; font: inherit; font-size: 13px;
+    border: 1px solid var(--border); border-radius: 6px; }
+  .dir-bar button, .dir-foot button { padding: 6px 12px; font-size: 13px; border-color: var(--border); }
+  .dir-drives { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 16px 8px; }
+  .dir-drives button { padding: 2px 8px; font-size: 12px; border-color: var(--border); }
+  .dir-list { list-style: none; margin: 0 16px; padding: 0; overflow: auto; min-height: 160px; flex: 1 1 auto;
+    border: 1px solid var(--border); border-radius: 6px; }
+  .dir-list li { padding: 5px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dir-list li::before { content: "\1F4C1  "; }
+  .dir-list li.up::before { content: "\2191  "; }
+  .dir-list li:hover, .dir-list li:focus-visible { background: #eef4ff; outline: none; }
+  .dir-list li.empty { color: var(--muted); cursor: default; }
+  .dir-list li.empty::before { content: ""; }
+  .dir-info { margin: 6px 16px 0; font-size: 12px; color: var(--muted); min-height: 1em; }
+  .dir-info.error { color: #a4434f; }
+  .dir-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px 14px; }
+  .connect-panel input[type="text"], .connect-panel input[type="number"] {
+    width: 100%; padding: 7px 8px; font: inherit; font-size: 13px;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+  }
+  .connect-panel input:disabled { background: #f4f6f9; color: var(--muted); }
+  .connect-panel input[type="text"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .connect-actions { display: flex; gap: 10px; margin-top: 12px; }
+  .connect-actions button { min-width: 130px; }
+  .conn-message { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+  .conn-message.ok { color: var(--ok); }
+  .conn-message.error { color: #a4434f; }
+  @media (max-width: 800px) { .connect-grid, .folders-grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 600px) {
+    body { padding: 14px; }
+    .site-nav { margin: -14px -14px 14px; }
+    .panel { padding: 14px; }
+    .dashboard .module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 420px) {
+    .dashboard .module-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body class="dashboard">
+<nav id="page-top" class="site-nav" aria-label="Main navigation">
+  <a class="site-brand" href="main.html">AutoOSS<img src="images/main_images/AutoOSS logo.png" alt=""></a>
+  <div class="site-nav-links">
+    <a href="main.html" aria-current="page">Dashboard</a>
+    <a href="scanone_mode.html">Scan one</a>
+    <a href="scan_mode.html">Scan</a>
+    <a href="move_mode.html">Move</a>
+    <a href="diss_mode.html">Dissociate</a>
+    <a href="assem_mode.html">Assemble</a>
+    <a href="formtip_mode.html">Form tip</a>
+  </div>
+</nav>
+  <header>
+    <h1>AutoOSS</h1>
+    <p class="intro">Choose a module to configure and run.</p>
+  </header>
+  <main>
+    <form class="panel connect-panel" id="connectPanel" aria-labelledby="connect">
+      <h2 id="connect">Nanonis connection</h2>
+      <p class="hint">In Nanonis, open File &gt; Settings &gt; TCP Programming Interface and allow this PC.
+        The version is the RT Engine number in Nanonis &gt; Help &gt; Info.</p>
+      <div class="connect-grid">
+        <div class="field"><label for="connIp">IP address</label><input type="text" id="connIp" placeholder="127.0.0.1" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label for="connPort">Port</label><input type="number" id="connPort" value="6501" min="1" max="65535"></div>
+        <div class="field"><label for="connVersion">Version</label><input type="number" id="connVersion" value="15094" min="0"></div>
+      </div>
+      <div class="connect-grid folders-grid">
+        <div class="field"><label for="connNanonisDir">Nanonis folder</label><div class="dir-row"><input type="text" id="connNanonisDir" spellcheck="false" placeholder="Folder Nanonis writes its files to" title="The folder Nanonis writes its own files to (its session folder). AutoOSS only reads from it, e.g. the .dat files of a move search."><button type="button" class="btn-browse" data-browse="connNanonisDir" data-title="Choose the Nanonis folder">Browse&hellip;</button></div></div>
+        <div class="field"><label for="connDataDir">Results folder</label><div class="dir-row"><input type="text" id="connDataDir" spellcheck="false" placeholder="Folder for your AutoOSS results" title="Where AutoOSS saves your results, kept separate from the Nanonis folder."><button type="button" class="btn-browse" data-browse="connDataDir" data-title="Choose the Results folder">Browse&hellip;</button></div></div>
+        <div class="field folders-save"><button type="button" class="btn-save" id="connSaveFoldersBtn" title="Save both folders now; also allowed while connected">Save folders</button></div>
+      </div>
+      <div class="connect-actions">
+        <button class="btn-start" id="connConnectBtn" type="submit">Connect</button>
+        <button class="btn-stop" id="connDisconnectBtn" type="button" disabled>Disconnect</button>
+      </div>
+      <p class="conn-message" id="connMessage" role="status" aria-live="polite"></p>
+    </form>
+    <section class="panel logo" aria-label="AutoOSS logo">
+      <img src="images/main_images/AutoOSS logo.png" alt="AutoOSS">
+      <p class="intro">AutoOSS is a software platform for automated scanning probe microscopy experiments. It provides modules for scanning, moving, dissociating, assembling, and forming tips.</p>
+    </section>
+    <nav class="panel module-grid" aria-label="Modules">
+      <a class="module-card" href="scanone_mode.html">
+        <div class="thumb"><img src="images/main_images/architecture.png" alt=""></div>
+        <h2>Scan one</h2><p>Scan a single region</p>
+      </a>
+      <a class="module-card" href="scan_mode.html">
+        <div class="thumb"><img src="images/main_images/architecture.png" alt=""></div>
+        <h2>Scan</h2><p>Scan and detect molecules</p>
+      </a>
+      <a class="module-card" href="move_mode.html">
+        <div class="thumb"><img src="images/main_images/s.png" alt=""></div>
+        <h2>Move</h2><p>Manipulate molecules</p>
+      </a>
+      <a class="module-card" href="diss_mode.html">
+        <div class="thumb"><img src="images/main_images/diss.jpg" alt=""></div>
+        <h2>Dissociate</h2><p>Dissociate molecules</p>
+      </a>
+      <a class="module-card" href="assem_mode.html">
+        <div class="thumb"><img src="images/main_images/Fig1_overview_clean.png" alt=""></div>
+        <h2>Assemble</h2><p>Build target structures</p>
+      </a>
+      <a class="module-card" href="formtip_mode.html">
+        <div class="thumb"><img src="images/main_images/Fig1_whole_web.png" alt=""></div>
+        <h2>Form tip</h2><p>Condition the tip</p>
+      </a>
+    </nav>
+  </main>
+<a class="back-to-top" href="#page-top" aria-label="Back to top">&#8593; Top</a>
+<footer class="site-footer"><p>&copy; AutoOSS Control (Nanonis, STM). All rights reserved.</p></footer>
+</body>
+</html>
