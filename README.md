@@ -27,7 +27,7 @@
 
 
 # About AutoOSS
-<img src="./Image/total_architecture_zn_color_hel_font.png" alt="Workflow" style="width:90%;">
+<img src="AutoOSS_web/static/images/main_images/diss.jpg" alt="Workflow" style="width:90%;">
 
 We developed the framework of AutoOSS (Autonomous on-surface synthesis) to automate chemical reactions (break bond, move fragments, form bond and assebmle structures) in scanning tunneling microscopy based on Nanonis V5 (part function based on Createc is also avaialble on GitHub https://github.com/Meganwu/AutoOSS_nanonis). It comprises the remote connection, target dection module, interpetation module (image classifiers to identify reactants and products), decision-making module to optimize manipulation parameters for each function as well as miscellaneous analysis scritps. 
 
