@@ -18,6 +18,9 @@
                        exactly (nothing selected gives an empty list).
      Use edited lists  the two editable boxes, [[x, y], ...] in nm (typing in a box picks this).
    After Apply the boxes show the lists the server uses.
+   With "Use selection" or "Use edited lists" applied, the image shows only the circles
+   in use (an edited point that is not a detected item gets its own circle). Untick
+   "Show only the circles in use" to see and pick from every detected item again.
 
    The backend sends the detection image with the axes filling it exactly, plus
    msg.extent = [left, right, bottom, top] and msg.molecules / msg.obstacles = [[x, y], ...] (nm).
@@ -72,6 +75,9 @@ window.MolPicker = (() => {
             </div>
             <button class="btn-card pick-use" type="button">Apply</button>
             <span class="pick-inuse" aria-live="polite"></span>
+            <label class="pick-only-inuse" hidden
+                   title="On the image, show only mol_candidates / mol_obs in use. Untick to pick from every detected item.">
+              <input type="checkbox" checked> Show only the circles in use</label>
           </div>
         </div>
         <div class="pick-col pick-col-lists">
@@ -99,6 +105,9 @@ window.MolPicker = (() => {
     const countEl = box.querySelector(".pick-count");
     const inUseEl = box.querySelector(".pick-inuse");
     const useBtn = box.querySelector(".pick-use");
+    const onlyLabel = box.querySelector(".pick-only-inuse");
+    const onlyBox = onlyLabel.querySelector("input");
+    const extras = document.createElementNS(SVG_NS, "g");   // edited points that are no detected item
     const modeInputs = [...box.querySelectorAll(".pick-mode input")];
     const mode = () => modeInputs.find(inp => inp.checked).value;   // "detected" | "selection" | "edited"
     const setMode = (value) => { modeInputs.forEach(inp => { inp.checked = inp.value === value; }); };
@@ -146,7 +155,8 @@ window.MolPicker = (() => {
     // ---------- State ----------
     // item: { key: "m3" | "o1", kind: "mol" | "obs", idx, x, y, circle, row }
     const st = { items: [], extent: null, selected: new Set(), hover: null, baseMeta: "", r0: 1, zoom: 1,
-                 applied: "detected", appliedText: "", sentKey: "" };
+                 applied: "detected", appliedText: "", sentKey: "",
+                 inUse: null };   // null: all in use (detection); else { mol: [[x, y]], obs: [[x, y]] }
 
     const selectedItems = (kind) =>
       st.items.filter(it => st.selected.has(it.key) && (!kind || it.kind === kind));
@@ -162,6 +172,7 @@ window.MolPicker = (() => {
       svg.innerHTML = ""; list.innerHTML = "";
       st.items = []; st.selected.clear(); st.hover = null;
       st.applied = "detected"; st.appliedText = "";   // a new detection: the server uses it as detected
+      st.inUse = null;
       st.extent = Array.isArray(msg.extent) ? msg.extent : null;
       st.baseMeta = msg.meta || "";
       if (!st.extent) {                        // plain image: nothing to pick
@@ -236,6 +247,8 @@ window.MolPicker = (() => {
       };
       addGroup("Molecules", msg.molecules || [], "mol", "m");
       addGroup("Obstacles", msg.obstacles || [], "obs", "o");
+      svg.appendChild(extras);
+      showInUseCircles();
 
       modeInputs[0].checked = true;            // back to "Use detection"
       showList("mol_candidates", msg.molecules || []);
@@ -255,10 +268,46 @@ window.MolPicker = (() => {
       const [x0, , , y1] = st.extent;
       let best = null, bestD = PICK_RADIUS_PX / ctm.a;   // px -> viewBox units
       st.items.forEach(item => {
+        if (!shown(item)) return;
         const d = Math.hypot(item.x - x0 - p.x, y1 - item.y - p.y);
         if (d <= bestD) { best = item; bestD = d; }
       });
       return best;
+    }
+
+    // ---------- Circles in use ----------
+    // After "Use selection" / "Use edited lists": only the mol_candidates / mol_obs in use
+    // are drawn (while "Show only the circles in use" is ticked).
+    const filtering = () => !!st.inUse && onlyBox.checked;
+    const shown = (item) => !filtering() || item.inUse;
+    const SAME_NM = 1e-3;
+
+    function showInUseCircles() {
+      extras.replaceChildren();
+      st.items.forEach(it => { it.inUse = !st.inUse; });
+      onlyLabel.hidden = !st.inUse;
+      if (st.inUse && st.extent) {
+        const [x0, , , y1] = st.extent;
+        [["mol", st.inUse.mol], ["obs", st.inUse.obs]].forEach(([kind, points]) => {
+          points.forEach(([x, y]) => {
+            const item = st.items.find(it => it.kind === kind && !it.inUse
+                                             && Math.hypot(it.x - x, it.y - y) < SAME_NM);
+            if (item) { item.inUse = true; return; }
+            const c = document.createElementNS(SVG_NS, "circle");   // an edited point
+            c.setAttribute("cx", x - x0);
+            c.setAttribute("cy", y1 - y);
+            c.setAttribute("r", st.r0 / st.zoom);
+            c.setAttribute("class", `${kind} extra`);
+            const title = document.createElementNS(SVG_NS, "title");
+            title.textContent = `${kind === "mol" ? "mol_candidates" : "mol_obs"} (${fmt(x)}, ${fmt(y)}) nm, edited`;
+            c.appendChild(title);
+            extras.appendChild(c);
+          });
+        });
+      }
+      st.items.forEach(it => it.circle.classList.toggle("in-use", it.inUse));
+      svg.classList.toggle("only-in-use", filtering());
+      if (st.hover && !shown(st.hover)) setHover(null);
     }
 
     function setHover(item) {
@@ -322,12 +371,14 @@ window.MolPicker = (() => {
     frame.addEventListener("zoomchange", (evt) => {
       st.zoom = evt.detail.scale;
       st.items.forEach(it => it.circle.setAttribute("r", st.r0 / st.zoom));
+      extras.querySelectorAll("circle").forEach(c => c.setAttribute("r", st.r0 / st.zoom));
     });
     svg.addEventListener("mousemove", (evt) => setHover(nearestItem(evt)));
     svg.addEventListener("mouseleave", () => setHover(null));
     svg.addEventListener("click", (evt) => choose(nearestItem(evt), evt.ctrlKey || evt.metaKey));
     box.querySelector(".pick-clear").addEventListener("click", () => choose(null, false));
     modeInputs.forEach(inp => inp.addEventListener("change", showInUse));
+    onlyBox.addEventListener("change", showInUseCircles);
     useBtn.addEventListener("click", () => {
       const m = mode();
       if (m === "edited") {
@@ -357,6 +408,11 @@ window.MolPicker = (() => {
         // The boxes were just rewritten in the standard format: for edited lists, that text is now in use.
         st.applied = msg.source === "edited" && mode() === "edited" ? selectionKey() : st.sentKey;
         showInUse();
+        // On the image: every detected item for the detection, else only what is in use.
+        st.inUse = msg.source === "detected" || !Array.isArray(msg.mol_candidates) ? null
+          : { mol: msg.mol_candidates, obs: Array.isArray(msg.mol_obs) ? msg.mol_obs : [] };
+        onlyBox.checked = true;
+        showInUseCircles();
       },
       params() {
         const m = mode(), sel = m === "selection";

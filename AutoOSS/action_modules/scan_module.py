@@ -215,12 +215,12 @@ class ScanModule(nanonisController):
         if self.Scan_mode == 'Constant Current':
             # print("Show height z image under constant current mode")
             img = self.nano_control.Scan.FrameDataGrab(channel, direction)[1]
-            plt.imshow(img)
+            plt.imshow(img, extent=[self.Scan_center_x-self.Scan_size_w/2, self.Scan_center_x+self.Scan_size_w/2, self.Scan_center_y-self.Scan_size_h/2, self.Scan_center_y+self.Scan_size_h/2])
         elif self.Scan_mode == 'Constant Height':
             # print("Show current image under constant height mode")
             channel=0
             img = self.nano_control.Scan.FrameDataGrab(channel, direction)[1]
-            plt.imshow(img)
+            plt.imshow(img, extent=[self.Scan_center_x-self.Scan_size_w/2, self.Scan_center_x+self.Scan_size_w/2, self.Scan_center_y-self.Scan_size_h/2, self.Scan_center_y+self.Scan_size_h/2])
         return img
     
     def save_scan_info(self, channel=30, direction=1, save_name='scan_info.pkl'):
@@ -229,7 +229,7 @@ class ScanModule(nanonisController):
         if self.Scan_mode == 'Constant Current':
             # print("Show height z image under constant current mode")
             img = self.nano_control.Scan.FrameDataGrab(channel, direction)[1]
-            plt.imshow(img)
+            plt.imshow(img, extent=[self.Scan_center_x-self.Scan_size_w/2, self.Scan_center_x+self.Scan_size_w/2, self.Scan_center_y-self.Scan_size_h/2, self.Scan_center_y+self.Scan_size_h/2])
         elif self.Scan_mode == 'Constant Height':
             # print("Show current image under constant height mode")
             channel=0

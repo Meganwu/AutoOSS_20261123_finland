@@ -39,7 +39,7 @@ scan_params_default={"Scan_speed": 600,                      # Scan speed in nm/
 
 
 
-scan_params_large={"Scan_speed": 80,                      # Scan speed in nm/s
+scan_params_large={"Scan_speed": 800000,                      # Scan speed in nm/s
                    "Scan_center_x": 0,                   # Center x position in nm
                    "Scan_center_y":  0,                   # Center y position in nm  
         "Scan_size_w": 20,                       # Scan image size in nm

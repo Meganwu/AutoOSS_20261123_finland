@@ -1,7 +1,7 @@
 import os 
 import matplotlib.pyplot as plt
 
-def scan_region_params_update(nano_control, scan_action, scan_params_default, scan_center=None, scan_size=None, keep=False):
+def scan_region_params_update(nano_control, scan_action, scan_params_default=None, scan_center=None, scan_size=None, keep=False):
 
     # keep the params the same as that before manipulations
 
@@ -9,11 +9,12 @@ def scan_region_params_update(nano_control, scan_action, scan_params_default, sc
     x_nm, y_nm, w_nm, h_nm, angle = x*1e9, y*1e9, w*1e9, h*1e9, angle
     print(x_nm, y_nm, w_nm, h_nm, angle)
 
+    if scan_params_default is not None:
+        scan_action.update_params(params_dict=scan_params_default)
+
     if keep:
-        scan_action.update_params(params_dict=scan_params_default)
         scan_action.Scan_center_x, scan_action.Scan_center_y, scan_action.Scan_size_w, scan_action.Scan_size_h=x_nm, y_nm, w_nm, h_nm
-    else:
-        scan_action.update_params(params_dict=scan_params_default)
+
     if scan_center is not None:
         scan_action.Scan_center_x, scan_action.Scan_center_y=scan_center[0], scan_center[1]
     if scan_size is not None:

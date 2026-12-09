@@ -83,10 +83,13 @@
   function sizeStage() {
     if (!cur) return;
     const iw = cur.img.naturalWidth || 1, ih = cur.img.naturalHeight || 1;
-    const maxW = window.innerWidth * 0.92 - 24;
-    const maxH = window.innerHeight * 0.92 - 100;
+    // coords.js: room around the image for the nm axes (zero without axes).
+    const m = window.CursorCoords ? CursorCoords.margins(cur.layer) : { l: 0, r: 0, t: 0, b: 0 };
+    const mw = m.l + m.r, mh = m.t + m.b;
+    const maxW = window.innerWidth * 0.92 - 24 - mw;
+    const maxH = window.innerHeight * 0.92 - 100 - mh;
     const k = Math.min(maxW / iw, maxH / ih);
-    z.W = Math.round(iw * k); z.H = Math.round(ih * k);
+    z.W = Math.round(iw * k + mw); z.H = Math.round(ih * k + mh);
     stage.style.width = `${z.W}px`;
     stage.style.height = `${z.H}px`;
     apply();

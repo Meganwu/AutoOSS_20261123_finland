@@ -1,0 +1,13 @@
+   1 conda activate autooss                                                                                                
+   2 git --version...                                                                                                      
+   3 git config --global user.name "Meganwu"                                                                               
+   4 git config --global user.email "wunianwhu@gmail.com"                                                                  
+   5 gh auth login                                                                                                         
+   6 git init -b main                                                                                                      
+   7 git add .                                                                                                             
+   8 git status                                                                                                            
+   9 git commit -m "Initial commit: Nanonis automated scan control"                                                        
+  10 gh repo create AutoOSS_20261123_finland --private --source=. --push                                                   
+  11 git add -A                                                                                                            
+  12 git commit -m "Keep machine-specific settings out of the shared code"                                                 
+  13 git push  

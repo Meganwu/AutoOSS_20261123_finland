@@ -1,0 +1,566 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=2pt, topsep=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+% UI labels (buttons, fields, menus) and file names
+\newcommand{\ui}[1]{\textbf{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\nm}{\,nm}
+\newcommand{\nmsq}{\,nm\textsuperscript{2}}
+
+\title{AutoOSS User Manual\\[4pt]\large Web interface}
+\author{}
+\date{7 December 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+% ====================================================================
+\section{Overview}
+
+AutoOSS automates scanning tunnelling microscopy (STM) experiments on a
+Nanonis controller, and you run it from a web browser. A small web server on a
+Windows PC connects to Nanonis over its TCP Programming Interface. It then
+runs one of six modules: scanning, molecule manipulation, dissociation,
+assembly or tip forming.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+Module & What it does \\
+\midrule
+Scan one   & Searches one area for molecules, tests scan settings and forms the tip \\
+Scan       & Scans regions and detects molecules \\
+Move       & Finds the tip current that moves a molecule along a path \\
+Dissociate & Applies a bias sweep at one tip position to dissociate a molecule \\
+Assemble   & Builds a target structure from molecules \\
+Form tip   & Conditions the tip (not working yet) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The browser pages are the front end (\file{AutoOSS\_web}). The scientific
+work is done by the \file{AutoOSS} Python package: Nanonis control, image
+analysis, the classifiers and path planning. This manual covers the web
+interface only. It does not cover using the \file{AutoOSS} package directly
+from Python or notebooks.
+
+% ====================================================================
+\section{Install and connect to Nanonis}
+
+You install once, then connect from the Dashboard each session. AutoOSS can
+run on the Nanonis PC or on another PC on the same network.
+
+\subsection{Install (once)}
+\begin{enumerate}
+  \item Install Miniconda (\url{https://docs.conda.io/en/latest/miniconda.html})
+        if the PC has no Anaconda.
+  \item Copy the AutoOSS folder to the PC.
+  \item Double-click \file{install.bat}, or run it from the Anaconda Prompt.
+        It creates the \file{autooss} conda environment. This downloads a few
+        GB and takes a while.
+\end{enumerate}
+
+\subsection{Allow AutoOSS in Nanonis}
+\begin{enumerate}
+  \item In Nanonis, open \ui{File > Settings > TCP Programming Interface}.
+  \item Note the \ui{port}. It is usually 6501.
+  \item If AutoOSS runs on another PC, allow incoming connections on that port
+        in the Windows firewall of the Nanonis PC.
+  \item Note the \ui{version}: the RT Engine number in \ui{Help > Info}.
+\end{enumerate}
+
+\subsection{Start and connect}
+\begin{enumerate}
+  \item Double-click \file{start.bat}. The Dashboard opens at
+        \url{http://localhost:8000}.
+  \item Under \ui{Nanonis connection}, fill in the fields in
+        Table~\ref{tab:connect}.
+  \item Click \ui{Connect}. The badge at the top right of every page turns green.
+  \item To stop AutoOSS, close the \file{start.bat} window.
+\end{enumerate}
+
+\begin{table}[h]
+\centering
+\caption{Connection fields on the Dashboard.}
+\label{tab:connect}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+Field & What to enter \\
+\midrule
+IP address     & \file{127.0.0.1} if Nanonis runs on this PC, otherwise the IP of the Nanonis PC \\
+Port           & The TCP interface port, usually 6501 \\
+Version        & The RT Engine number from Help > Info \\
+Nanonis folder & The folder Nanonis writes its own files to. AutoOSS only reads from it, for example the \file{.dat} files of a move search \\
+Results folder & Where AutoOSS saves your results. Keep it separate from the Nanonis folder \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+AutoOSS saves these settings in \file{config.json} and fills them in next time.
+
+\subsection{Settings in config.json}
+
+Edit \file{config.json} only while AutoOSS is stopped.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+Setting & Meaning \\
+\midrule
+\file{server.port}               & Port of the web pages (default 8000) \\
+\file{server.host}               & \file{127.0.0.1}: only this PC can open the pages. \file{0.0.0.0}: other PCs on the network can too, and anyone who reaches it can control the microscope \\
+\file{server.open\_browser}      & \file{true} opens the Dashboard in a browser at start \\
+\file{nanonis.auto\_connect}     & \file{true} connects to Nanonis when AutoOSS starts \\
+\file{nanonis.connect\_timeout\_s} & Seconds to wait before a connection attempt gives up (default 5) \\
+\file{data\_directory}           & The Results folder \\
+\file{main\_nanonis\_directory}  & The Nanonis folder \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ====================================================================
+\section{Dashboard and common controls}
+
+Every module page has the same layout: parameters on the left, result images
+and a console log on the right. The navigation bar at the top links the
+Dashboard and the six module pages.
+
+\subsection{Dashboard}
+
+The Dashboard holds the \ui{Nanonis connection} panel and a card for each module.
+\begin{itemize}
+  \item \ui{Connect} and \ui{Disconnect} open and close the link to Nanonis.
+        You cannot change the connection while a routine runs: stop it first.
+  \item \ui{Browse\dots} lists the folders on the PC where AutoOSS runs.
+        \ui{Select this folder} fills the box and saves both folders.
+  \item \ui{Save folders} stores the Nanonis and Results folders at any time,
+        also while connected. A folder that does not exist is still saved, and
+        the page warns you. The next routine uses the new folders.
+\end{itemize}
+
+\subsection{Connection badge}
+
+The badge at the top right of every page shows the state. Click it to go to
+the Dashboard.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+Badge & Meaning \\
+\midrule
+Nanonis IP:port (green) & Connected. Hover to see the version and the time of connection \\
+Nanonis: not connected  & AutoOSS runs, but is not connected. Most tasks need a connection \\
+Server offline          & The AutoOSS server is not running. Start \file{start.bat} again \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Running a module}
+\begin{enumerate}
+  \item Set the parameters on the left. Each page starts with its own
+        defaults, loaded from \file{static/init/<module>}.
+  \item Click the start button, for example \ui{Start scan}. The progress bar
+        shows step $N$ of the total.
+  \item Watch the result cards and the \ui{Console log}. Errors show in red.
+  \item Click \ui{Stop} to end the routine. It stops after the step that is running.
+\end{enumerate}
+\begin{itemize}
+  \item Keep the page open while a routine runs. Closing the page that started
+        it stops the routine.
+  \item Run one module at a time. All modules share one microscope.
+  \item \ui{Clear} empties the console log; it does not affect the routine.
+\end{itemize}
+
+\subsection{Result images}
+\begin{itemize}
+  \item Click a result image, or its expand button, to open it in a zoom
+        window. On a Detection image a click selects molecules, so use the
+        expand button there.
+  \item In the zoom window: Ctrl\,+\,wheel or pinch zooms, drag moves the
+        image, double-click or \texttt{0} shows the whole image, Esc closes.
+\end{itemize}
+
+\subsection{Choosing molecules on a Detection image}
+\label{sec:molpick}
+
+The Scan and Assemble pages have a \ui{Detection} card that lets you choose
+which detected objects are molecules and which are obstacles. Click items on
+the image to select them, choose one option, then click \ui{Apply}.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l L L@{}}
+\toprule
+Option & Molecules used & Obstacles used \\
+\midrule
+Use detection    & As detected & As detected \\
+Use selection    & Only the selected molecules & Only the selected obstacles \\
+Use edited lists & The list typed in the box, \file{[[x, y], ...]} in nm & The list typed in the box \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+After \ui{Apply}, the boxes show the lists AutoOSS will use. Detect again and
+an old selection no longer applies: AutoOSS asks you to select again.
+
+% ====================================================================
+\section{Scan one and Scan}
+
+Both pages scan the sample. \ui{Scan} covers a large area region by region and
+detects molecules. \ui{Scan one} works on one frame: it searches for molecules,
+zooms in on them, tests scan settings and forms the tip. All lengths are in nm
+and all areas in nm\textsuperscript{2}.
+
+\subsection{Scan: map an area and detect molecules}
+
+The \ui{bounds} set the area. AutoOSS cuts it into a grid of frames of the
+given width and height.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+Parameter & Default & Meaning \\
+\midrule
+X min, X max, Y min, Y max  & $-200$, 200, $-200$, 200 & Area to cover \\
+Width, Height               & 20, 20     & Size of one frame \\
+Channel                     & 30         & Nanonis signal channel used for the image \\
+Total steps                 & 20         & Frames to scan in one run \\
+Start from the first region & off        & Starts the grid again from its first frame \\
+Min area, Max area          & 2.0, 10.0  & Size range of a blob that counts as a molecule \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{enumerate}
+  \item Set the bounds, frame size and \ui{Total steps}.
+  \item Click \ui{Start scan}. Each step moves the frame to the next region and
+        scans it. The Scan card shows the latest image.
+  \item The next \ui{Start scan} goes on from the last region scanned. Tick
+        \ui{Start from the first region}, or change the bounds or frame size,
+        to begin again.
+  \item Click \ui{Detect molecules} to find molecules in the latest scan.
+        Choose molecules and obstacles on the Detection image
+        (Section~\ref{sec:molpick}).
+\end{enumerate}
+
+\ui{Scan current frame} scans the frame set in Nanonis now, without moving it.
+
+\subsection{Scan one: search, test and form the tip}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+Section & Button & What it does \\
+\midrule
+Scan region       & Start scan sequence & Scans the frame set in Nanonis once \\
+Search molecule   & Start search        & Searches the grid for the given \ui{Number of molecules}. AutoOSS zooms in on each molecule it finds and scans it \\
+Search molecule   & Reset region        & The next search starts again from the first region of the grid \\
+Test one variable & Test variable       & Scans once for each value of one scan setting \\
+Tip form region   & Start tip form      & Forms the tip a set number of times in the given areas \\
+Other task        & Dissociate, Move    & Opens that module page \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Search.} The grid comes from the bounds and frame size, as on the
+Scan page. A new search continues where the last one stopped. Change the
+bounds or frame size, or click \ui{Reset region}, to start again. If only Min
+area or Max area changes, the search keeps its place in the grid.
+
+\paragraph{Test one variable.} Choose the setting and type the values,
+separated by commas. The page suggests values for each setting.
+
+\begin{center}
+\begin{tabular}{@{}l l@{}}
+\toprule
+Variable & Suggested values \\
+\midrule
+\file{Scan\_speed}              & 10, 20, 50, 100 \\
+\file{Scan\_bias}               & $-1$, $-0.5$, 0.5, 1 \\
+\file{Scan\_current}            & 10, 50, 100 \\
+\file{Scan\_height}             & 0.5, 1, 2 \\
+\file{Scan\_proportional\_gain} & 1, 5, 10 \\
+\file{Scan\_time\_constant}     & 50, 100, 200 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Tip form.} Enter the centres of the areas where the tip may be
+formed, as a list such as \file{[[-300, -300], [-300, 300]]}. \ui{Tip form
+radius} (default 10\nm) is the size of the area, and \ui{Tip form number}
+(default 3) is how many times it runs.
+
+% ====================================================================
+\section{Form tip}
+
+The Form tip page is not working yet: the AutoOSS server has no Form tip
+routine behind it, so \ui{Start} does nothing. To form the tip now, use
+\ui{Start tip form} on the Scan one page.
+
+The page shows the planned workflow. It will scan, form the tip, check it with
+dI/dV and I(z) curves, then scan again. Its result cards are Scan image, Form
+tip (I(z)), dI/dV, I(z) and Scan next image.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+Parameter & Default & Meaning \\
+\midrule
+Bounds, Frame, Channel, Steps     & As on the Scan pages & Area and frame to work in \\
+Min area, Max area                & 0.1, 10.0\nmsq       & Size range of a molecule \\
+Scan mode                         & Constant current     & Constant current or constant height \\
+Bias, Setpoint (constant current) & 100\,mV, 15\,pA      & Scan settings in constant-current mode \\
+Bias, Z offset (constant height)  & 2\,mV, 0\,pm         & Scan settings in constant-height mode \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ====================================================================
+\section{Dissociate}
+
+The Dissociate page runs one dissociation attempt: it moves the tip to a
+position and applies a bias sweep there. Most fields on the page are not used
+yet. Only the tip position comes from the page.
+
+\subsection{What one run does}
+\begin{enumerate}
+  \item Click \ui{Start diss sequence}.
+  \item AutoOSS moves the tip to \ui{Diss\_tip\_X}, \ui{Diss\_tip\_Y} (nm) and
+        runs one bias sweep.
+  \item The console log reports when it has finished.
+\end{enumerate}
+
+\subsection{Fields}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.2cm} >{\raggedright\arraybackslash}p{4.2cm} L@{}}
+\toprule
+Field & Default & Used by the run \\
+\midrule
+Diss\_tip\_X, Diss\_tip\_Y        & 15, 15\nm & Yes: the tip position \\
+Diss\_bias                        & 15\,V on the page & No: the run always uses 3.0\,V \\
+Diss\_current                     & 100\,nA on the page & No \\
+Frame, Channel, Total steps       & Centre 0, 0; $200\times200$\nm; 30; 20 & No \\
+mol\_area\_min, mol\_area\_max, mol\_pos\_x, mol\_pos\_y & 2, 10.0, 0, 0 & No \\
+Diss\_ref\_point\_x/y, Diss\_ref\_dist\_x/y & 15\nm each & No \\
+Dissociate mode, Bias, Setpoint, Z offset & Constant current, 100\,mV, 15\,pA & No \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Results}
+
+The page has four cards: Initial image, Current image, Line profile (diss) and
+Next image. The run's signal plot does not show in them yet: the console log
+reports an unknown result panel instead. The \ui{Current region},
+\ui{Update new region} and \ui{Stop} buttons under Diss region are placeholders.
+
+% ====================================================================
+\section{Move}
+
+The Move page runs a current search for lateral manipulation. The tip moves
+along one path again and again, with a higher current setpoint each time, so
+you can see which current moves the molecule. Only the tip path comes from the
+page. The bias and currents are fixed.
+
+\subsection{What one run does}
+\begin{enumerate}
+  \item Set \ui{Start X/Y} and \ui{End X/Y} under Tip path (nm). This is the
+        line the tip follows.
+  \item Click \ui{Start move sequence}.
+  \item At a bias of 1.0\,V, AutoOSS moves the tip from start to end 12 times.
+        The current setpoint goes from 0.01\,nA up to 0.12\,nA in steps of
+        0.01\,nA. Before each move the tip goes back to the start point at the
+        scan current.
+  \item AutoOSS reads the signal of each move from the \file{.dat} files in
+        the \ui{Nanonis folder}. It saves the results in the \ui{Results
+        folder} under the name \file{aaa\_web\_text}.
+\end{enumerate}
+
+Both folders must be set on the Dashboard; without the Nanonis folder the run
+stops with an error.
+
+\subsection{Fields}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.8cm} >{\raggedright\arraybackslash}p{4.4cm} L@{}}
+\toprule
+Field & Default & Used by the run \\
+\midrule
+Start X, Start Y, End X, End Y      & 15, 15, 15, 15\nm & Yes: the tip path. Start and end must differ \\
+Move molecule: Bias, Current, Speed & 15\,V, 100\,nA, 100\,nm/s on the page & No: the run uses 1.0\,V and 0.01--0.12\,nA \\
+Drop molecule: Bias, Current        & 15\,V, 100\,nA on the page & No \\
+Bounds, Frame, Channel, Total steps & As on the Scan pages & No \\
+Min area, Max area                  & 2, 10.0\nmsq & No \\
+Move mode, Bias, Setpoint, Z offset & Constant current, 100\,mV, 15\,pA & No \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Results}
+
+The page has five cards: Initial image, Current image, Designed Trajectory,
+Line profile (move) and Next image. The run's signal plot does not show in
+them yet: the console log reports an unknown result panel instead. Open the
+saved files in the Results folder to see the data.
+
+\ui{Stop} takes effect only after the whole current search has finished.
+
+% ====================================================================
+\section{Assemble}
+\label{sec:assemble}
+
+The Assemble page builds a target pattern from molecules: you give the goal
+positions, AutoOSS finds molecules, pairs each with a goal and moves it there.
+You run it card by card, from left to right. The goal, scan, detection,
+assignment and path steps work. The assembly step and the final scan do not
+work yet.
+
+\subsection{Steps}
+\begin{enumerate}
+  \item \ui{Goal.} Paste coordinates and click \ui{Use pasted coordinates}, or
+        click \ui{Choose .dat file}. The Goal card plots the points.
+  \item \ui{Scan.} Scans the frame set in Nanonis. The image shows in the
+        Initial image card.
+  \item \ui{Detect.} Finds molecules in that scan. Choose molecules and
+        obstacles on the Detection image, then click \ui{Apply}
+        (Section~\ref{sec:molpick}).
+  \item \ui{Assignment.} Pairs each molecule with a goal position. The
+        Assignment card shows molecules in green and goals in red, with
+        matching numbers. Its caption counts assigned molecules, molecules
+        left over and goals without a molecule.
+  \item \ui{Plan path.} Draws a straight dashed line from each molecule to its
+        goal. It does not plan a path around obstacles yet.
+  \item \ui{Assembly} (or \ui{Start assembly}). Is meant to move each molecule
+        to its goal, avoiding the other molecules. It stops with an error now.
+  \item \ui{Scan image after assembly.} Scans the frame again; the image shows
+        in Next image.
+\end{enumerate}
+
+\ui{Scan final image} stops with an ``Unknown task'' error now.
+
+\subsection{Goal file}
+
+Give one $x, y$ pair per line, in nm. Commas, semicolons, tabs or spaces can
+separate the values, and text after \texttt{\#} is ignored. A Python-style list
+such as \file{[[0, 0], [0, 5]]} works too. The positions are relative to the
+centre of the scan frame: \file{0, 0} is the frame centre.
+
+The example file \file{static/init/assemble/chain\_5.dat} builds a straight
+chain of five molecules, 5\nm{} apart:
+
+\begin{verbatim}
+0, 0
+0, 5
+0, 10
+0, 15
+0, 20
+\end{verbatim}
+
+\subsection{Fields}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+Field & Default & Used \\
+\midrule
+Channel                             & 30 & Yes: the image channel for scan and detection \\
+Min area, Max area                  & 1, 15\nmsq & Yes: size range of a molecule \\
+Frame, Total steps                  & Centre 0, 0; $200\times200$\nm; 20 & No: Scan uses the frame set in Nanonis \\
+Move mode, Bias, Setpoint, Z offset & Constant height, 2\,mV, 0\,pm & No \\
+Trajectory planner                  & RRT & No \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The \ui{Current region}, \ui{Update new region} and \ui{Stop} buttons under
+Assemble region are placeholders.
+
+% ====================================================================
+\section{Where results and logs go}
+
+Nanonis writes most raw data to its own folder, and AutoOSS copies only the
+Move data to the Results folder. The images on the web pages are not saved by
+AutoOSS; save them from the browser if you need them.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.6cm} L L L@{}}
+\toprule
+Data & Written by & Where & File names \\
+\midrule
+Scan images & Nanonis, as set in its own scan autosave & Nanonis folder & Nanonis's scan series name \\
+Move signals & Nanonis, then copied by AutoOSS & Nanonis folder and Results folder & \file{aaa\_web\_text\_<bias>\_<current>001.dat}, one per current \\
+Dissociation sweeps & Nanonis bias spectroscopy & Nanonis folder & Start with \file{diss\_SPM\_Diss\_} \\
+Messages and errors & AutoOSS & The \file{start.bat} window, and the Console log on each page & -- \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The Results folder is created when a routine first needs it. The Console log
+on a page is lost when you reload or close the page. For a full error trace,
+look in the \file{start.bat} window.
+
+% ====================================================================
+\section{Troubleshooting}
+
+Most problems show as a red line in the Console log or as a message under the
+Connect button. Find the message below.
+
+\subsection{Connecting}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}L L L@{}}
+\toprule
+Message or symptom & Cause & What to do \\
+\midrule
+``actively refused'' & Nanonis is not running, its TCP interface is off, or the port is wrong & Start Nanonis, check File > Settings > TCP Programming Interface and the port \\
+``timed out'' & Wrong IP address, or a firewall blocks the port & Check the IP; allow the port in the firewall of the Nanonis PC \\
+Connected, but routines fail at once & The version does not match Nanonis & Enter the RT Engine number from Help > Info \\
+``A routine is running. Stop it before changing the connection.'' & A routine still runs & Click \ui{Stop}, wait for it to end, then connect again \\
+``Not connected to a Nanonis. Connect on the Dashboard first.'' & The task needs Nanonis & Connect on the Dashboard. Loading a goal file and applying a selection work without a connection \\
+Badge shows Server offline & The AutoOSS server stopped & Run \file{start.bat} again and reload the page \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Running modules}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}L L L@{}}
+\toprule
+Message or symptom & Cause & What to do \\
+\midrule
+``The Nanonis folder is not set'' & The Move run needs the Nanonis folder & Set \ui{Nanonis folder} on the Dashboard and click \ui{Save folders} \\
+``The bounds are smaller than one frame: no region to scan.'' & The area is smaller than one frame & Make the bounds larger or the frame smaller \\
+``Width and height must be larger than 0.'' & Frame size is 0 or negative & Enter a positive width and height \\
+``Nothing detected yet. Scan and click Detect first.'' & \ui{Apply} was clicked before a detection & Scan, then click \ui{Detect molecules} \\
+``The selection belongs to an older detection. Click Detect again.'' & A new detection replaced the one you selected on & Click \ui{Detect} again and select again \\
+``Could not find a new molecule'' & The search found no molecule in the area left & Click \ui{Reset region}, change the bounds, or widen Min area and Max area \\
+``No goal coordinates uploaded'' & Assignment ran before a goal was loaded & Load the goal coordinates first \\
+``No x, y coordinates found in the file.'' & The goal file has no valid lines & Use one $x, y$ pair per line (Section~\ref{sec:assemble}) \\
+``Unknown result panel'' & The page has no card for the run's plot (Move, Dissociate) & The run itself finished; see the data in the Nanonis or Results folder \\
+A routine stops when you close its page & Closing the page that started a routine stops it & Keep that page open until the routine ends \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+For any other error, the \file{start.bat} window shows the full error trace.
+
+\end{document}

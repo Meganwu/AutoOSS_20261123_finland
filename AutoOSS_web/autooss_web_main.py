@@ -288,6 +288,15 @@ async def health():
             "running": {r.name: r.is_running for r in ALL_RUNNERS}}
 
 
+@autooss_main.get("/api/scan_presets")
+async def get_scan_presets():
+    """The scan_params_<name> presets of test_param.py, for the pages' Scan settings."""
+    from .runner_common import scan_presets, DEFAULT_SCAN_PRESET
+    keys = ("Scan_bias", "Scan_current", "Scan_speed", "Scan_pixels", "Scan_proportional_gain", "Scan_time_constant")
+    presets = {name: {k: p[k] for k in keys if k in p} for name, p in scan_presets().items()}
+    return {"default": DEFAULT_SCAN_PRESET, "presets": presets}
+
+
 @autooss_main.get("/")
 async def get_index():
     return RedirectResponse(START_PAGE)

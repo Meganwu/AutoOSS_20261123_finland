@@ -208,7 +208,7 @@ class ScanOneRunner(BaseRunner):
 
             send_to_ui({"type": "log", "data": f"Molecule found at {mol_pos}. Zooming in..."})
             scan_region_params_update(self.nano_control, self.scan_action,
-                                      self.scan_params_small, scan_center=mol_pos)
+                                      scan_params_default=self.scan_params_small, scan_center=mol_pos)
             self.scan_action.perform_single_scan()
             self._send_current_fig(send_to_ui, panel="search",
                                    meta=f"molecule at {mol_pos}",

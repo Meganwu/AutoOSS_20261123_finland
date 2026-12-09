@@ -7,8 +7,8 @@ from AutoOSS.action_modules.scan_utils import *      # scan_region_params_update
 from test_param import *
 
 from .app_config import main_nanonis_directory   # main_nanonis_directory(): the folder Nanonis writes to
-from .runner_common import (BaseRunner, apply_mol_selection, detection_result, fig_to_data_url,
-                           make_sender, store_detection)
+from .runner_common import (BaseRunner, apply_mol_selection, detection_result, fig_to_data_url, scan_result,
+                           make_sender, prepare_scan, store_detection)
 
 
 class ScanRunner(BaseRunner):
@@ -46,21 +46,35 @@ class ScanRunner(BaseRunner):
         plt.close("all")
 
 
+    def _send_scan_fig(self, send_to_ui, panel, meta="", step=None, total=None):
+        """Send the scan image with its frame in nm (msg.extent), so the page shows
+        the coordinates under the cursor; a plain figure if the frame is unknown."""
+        msg = scan_result(self.scan_action, panel, meta)
+        if msg is None:
+            self._send_current_fig(send_to_ui, panel, meta=meta, step=step, total=total)
+            return
+        if step is not None:
+            msg["step"] = step
+        if total is not None:
+            msg["total"] = total
+        send_to_ui(msg)
+
+
     @staticmethod
     def _frame_text(sa):
         return (f"center ({sa.Scan_center_x:.1f}, {sa.Scan_center_y:.1f}) nm, "
                 f"size {sa.Scan_size_w:.1f} x {sa.Scan_size_h:.1f} nm")
 
     def do_scan(self, send_to_ui, params):
-        """One scan of the frame currently set in Nanonis."""
+        """One scan of the frame currently set in Nanonis, with the page's Scan settings."""
         plt.close("all")
-        scan_region_params_update(self.nano_control, self.scan_action, scan_params_large, keep=True)
+        prepare_scan(self.nano_control, self.scan_action, params, send_to_ui)
         frame = self._frame_text(self.scan_action)
         send_to_ui({"type": "log", "data": f"Scanning the current frame: {frame}..."})
 
         self.scan_action.perform_single_scan()
         self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
-        self._send_current_fig(send_to_ui, panel="scan", meta=frame)
+        self._send_scan_fig(send_to_ui, panel="scan", meta=frame)
         send_to_ui({"type": "log", "data": "Scan finished."})
 
     def _get_grid(self, params, send_to_ui):
@@ -91,6 +105,7 @@ class ScanRunner(BaseRunner):
         total = min(int(params.get("steps", 1)), n_regions - grid.id)
         send_to_ui({"type": "log", "data":
                     f"Scanning {total} region(s), from region {grid.id + 1} of {n_regions}..."})
+        log_settings = send_to_ui   # report the scan settings once, not every step
 
         for step in range(1, total + 1):
             if not self.is_running:
@@ -99,11 +114,12 @@ class ScanRunner(BaseRunner):
             x_left, y_top = grid.next_region()           # top-left corner of the region
             center = [x_left + w / 2, y_top - h / 2]
             plt.close("all")
-            scan_region_params_update(self.nano_control, self.scan_action, scan_params_large,
-                                      keep=True, scan_center=center, scan_size=[w, h])
+            prepare_scan(self.nano_control, self.scan_action, params, log_settings,
+                         scan_center=center, scan_size=[w, h])
+            log_settings = None
             self.scan_action.perform_single_scan()
             self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
-            self._send_current_fig(
+            self._send_scan_fig(
                 send_to_ui, panel="scan", step=step, total=total,
                 meta=f"region {grid.id} of {n_regions}, {self._frame_text(self.scan_action)}")
 
@@ -117,7 +133,8 @@ class ScanRunner(BaseRunner):
         send_to_ui({"type": "log",
                     "data": f"Detecting molecules (channel={channel}, area limit={mol_area_limit})..."})
         plt.close("all")
-        scan_region_params_update(self.nano_control, self.scan_action, scan_params_large, keep=True)
+        # Only read the frame of the last image (for the nm axes); detection changes nothing in Nanonis.
+        scan_region_params_update(self.nano_control, self.scan_action, None, keep=True)
         mol_candidates, mol_obs, mol_candidates_obs = self.scan_action.detect_molecules_from_contours(
             channel=channel, direction=1, mode='large', mol_area_limit=mol_area_limit)
 

@@ -89,6 +89,27 @@ body { margin: 0; padding: 20px; background: var(--bg); font-size: 16px; }
 .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
 .status.connected .status-dot { background: var(--ok); }
 
+/* Voice commands (voice.js) */
+.voice-bar { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.voice-text {
+  color: var(--text); max-width: 380px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.voice-text.interim { color: var(--muted); font-style: italic; }
+.btn-voice, .btn-voice-confirm { padding: 6px 12px; font-size: 12px; }
+.btn-voice {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--surface); color: var(--text); border-color: var(--border);
+}
+.btn-voice svg { width: 14px; height: 14px; }
+.btn-voice.listening {
+  background: var(--accent); color: #fff; border-color: var(--accent);
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+@keyframes voice-pulse { 50% { box-shadow: 0 0 0 5px rgba(118, 111, 237, 0.25); } }
+@media (prefers-reduced-motion: reduce) { .btn-voice.listening { animation: none; } }
+input.voice-set { outline: 2px solid var(--accent); outline-offset: 1px; background: #f0effd; }
+
 /* Shared module layout */
 .layout {
   max-width: 1600px; margin: 0 auto;
@@ -121,6 +142,13 @@ input[type="number"]:focus-visible, button:focus-visible, input[type="radio"]:fo
 }
 .mode-switch { display: flex; gap: 18px; margin-bottom: 12px; font-size: 13px; }
 .mode-switch label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+/* Scan settings (scansettings.js) */
+#scan_preset {
+  width: 100%; padding: 7px 8px; font: inherit; font-size: 13px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+}
+.scan-settings-info { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
 button {
   padding: 11px; border: 1px solid transparent; border-radius: 6px;
@@ -339,3 +367,59 @@ body.zoom-open { overflow: hidden; }
 .thumb img { width: 100%; height: 100%; object-fit: contain; }
 .module-card h2 { margin: 0; font-size: 15px; }
 .module-card p { margin: 0; color: var(--muted); font-size: 12px; }
+
+/* coords.js: nm coordinates next to the cursor on scan / detection images */
+.cursor-coords {
+  position: fixed; z-index: 1100; pointer-events: none;
+  padding: 2px 6px; border-radius: 4px;
+  background: rgba(20, 24, 32, 0.85); color: #fff;
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap;
+}
+.cursor-coords[hidden] { display: none; }
+
+/* coords.js: nm axes around scan / detection images. The image (and the molpick.js
+   overlay) sit in .plot-area; with axes it leaves room for the tick labels. */
+.plot-area {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.zoom-layer.has-axes > .plot-area { inset: 6px 12px 20px 42px; }
+.axes-overlay {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; overflow: visible;
+}
+.axes-overlay line, .axes-overlay .axes-frame { stroke: #555; stroke-width: 1; fill: none; shape-rendering: crispEdges; }
+.axes-overlay text { font: 10px ui-sans-serif, system-ui, sans-serif; fill: #444; }
+.axes-overlay .axes-unit { fill: var(--muted); font-style: italic; }
+
+/* coords.js: save button and its PNG / SVG menu, next to zoom.js's open button */
+.save-img { position: absolute; top: 4px; right: 32px; z-index: 3; }
+.save-img-btn {
+  display: block; width: 24px; height: 24px; padding: 0;
+  font-size: 15px; line-height: 1; background: rgba(255, 255, 255, 0.92); color: #333;
+  border: 1px solid var(--border); border-radius: 4px; opacity: 0; transition: opacity 0.15s;
+}
+.frame:hover .save-img-btn, .save-img-btn:focus-visible, .save-img.open .save-img-btn { opacity: 1; }
+.frame.pickable .save-img-btn { opacity: 0.85; }
+.save-img-btn:hover { border-color: var(--accent); }
+.frame:not(:has(img[src]:not([src=""]))) .save-img, .frame.in-popup .save-img { display: none; }
+.save-img-menu {
+  position: absolute; top: 28px; right: 0; display: flex; flex-direction: column; min-width: 96px;
+  background: #fff; border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+  padding: 3px;
+}
+.save-img-menu[hidden] { display: none; }
+.save-img-menu button {
+  background: transparent; color: #333; border: 0; border-radius: 3px;
+  padding: 5px 8px; font-size: 12px; font-weight: 600; text-align: left;
+}
+.save-img-menu button:hover, .save-img-menu button:focus-visible { background: #eef3f8; }
+
+/* molpick.js: after "Use selection" / "Use edited lists", only the circles in use */
+.mol-overlay.only-in-use circle:not(.in-use):not(.extra):not(.hover) { display: none; }
+.mol-overlay .extra { stroke-dasharray: 4 2; pointer-events: none; }
+.mol-overlay .extra.mol { stroke: var(--mol); }
+.mol-overlay .extra.obs { stroke: var(--obs); }
+.pick-only-inuse { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #465064; cursor: pointer; }
+.pick-only-inuse[hidden] { display: none; }
+.pick-only-inuse input { margin: 0; }

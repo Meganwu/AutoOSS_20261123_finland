@@ -6,8 +6,8 @@ from AutoOSS.action_modules.assem_module.assem_utils import update_mols_category
 import numpy as np
 from matplotlib import pyplot as plt
 
-from .runner_common import (BaseRunner, apply_mol_selection, detection_result, fig_to_data_url,
-                           make_sender, store_detection)
+from .runner_common import (BaseRunner, apply_mol_selection, detection_result, fig_to_data_url, scan_result,
+                           make_sender, prepare_scan, store_detection)
 from AutoOSS.action_modules.scan_utils import *
 
 from test_param import *
@@ -51,6 +51,15 @@ class AssemRunner(BaseRunner):
         else:
             send_to_ui({"type": "log", "data": f"No figure was produced for '{panel}'."})
         plt.close("all")
+
+    def _send_scan_fig(self, send_to_ui, panel, meta=""):
+        """Send the scan image with its frame in nm (msg.extent), so the page shows
+        the coordinates under the cursor; a plain figure if the frame is unknown."""
+        msg = scan_result(self.scan_action, panel, meta)
+        if msg is None:
+            self._send_current_fig(send_to_ui, panel=panel, meta=meta)
+        else:
+            send_to_ui(msg)
 
     def _send_detection_fig(self, send_to_ui, meta=""):
         """Send the detection figure plus the molecule coordinates, so the page
@@ -110,14 +119,11 @@ class AssemRunner(BaseRunner):
     def do_scan(self, params, send_to_ui):
         send_to_ui({"type": "log", "data": "Performing single scan..."})
         plt.close("all")
-
-
-        
-        scan_region_params_update(self.nano_control, self.scan_action, scan_params_large, keep=True)
+        prepare_scan(self.nano_control, self.scan_action, params, send_to_ui)   # page's Scan settings
 
         self.scan_action.perform_single_scan()
         self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
-        self._send_current_fig(send_to_ui, panel="scan")   # "Initial image" card
+        self._send_scan_fig(send_to_ui, panel="scan")   # "Initial image" card
         send_to_ui({"type": "log", "data": "Scan finished."})
 
     def do_detect(self, params, send_to_ui):
@@ -234,12 +240,11 @@ class AssemRunner(BaseRunner):
     def do_scannext(self, params, send_to_ui):
         send_to_ui({"type": "log", "data": "Performing next scan..."})
         plt.close("all")
-
-        scan_region_params_update(self.nano_control, self.scan_action, scan_params_large, keep=True)
+        prepare_scan(self.nano_control, self.scan_action, params, send_to_ui)   # page's Scan settings
 
         self.scan_action.perform_single_scan()
         self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
-        self._send_current_fig(send_to_ui, panel="scannext")   # "Initial image" card
+        self._send_scan_fig(send_to_ui, panel="scannext")   # "Initial image" card
         send_to_ui({"type": "log", "data": "Next scan finished."})
 
 

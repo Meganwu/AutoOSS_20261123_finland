@@ -1,10 +1,12 @@
 !DOCTYPE html>
 <html lang="en">
 <head>
-<link rel="stylesheet" href="common.css?v=17">
+<link rel="stylesheet" href="common.css?v=24">
 <script src="connection.js?v=3" defer></script>
-<script src="molpick.js?v=10"></script>
-<script src="zoom.js?v=4" defer></script>
+<script src="molpick.js?v=11"></script>
+<script src="zoom.js?v=5" defer></script>
+<script src="coords.js?v=4"></script>
+<script src="scansettings.js?v=1" defer></script>
 <script src="defaults.js" data-init="init/assemble/init.dat" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -102,6 +104,8 @@
   }
   .result-card h3 { font-size: 13px; margin: 0 0 4px; }
   .result-card .meta { font-size: 11px; color: var(--muted); min-height: 1.4em; margin-bottom: 6px; }
+  .result-card.example .meta { font-style: italic; }
+  .result-card.example img { opacity: 0.6; }
   .result-card .frame {
     aspect-ratio: 1 / 1; border: 1px solid var(--border); border-radius: var(--radius);
     background: #fafafa; display: flex; align-items: center; justify-content: center; overflow: hidden;
@@ -183,6 +187,18 @@
         <div class="field"><label for="channel">Channel</label><input type="number" id="channel" value="30"></div>
         <div class="field"><label for="steps">Total steps</label><input type="number" id="steps" value="20" min="1"></div>
       </div>
+    </fieldset>
+
+    <!-- Scan settings (scansettings.js) -->
+    <fieldset>
+      <legend>Scan settings</legend>
+      <div class="mode-switch" role="radiogroup" aria-label="Scan settings">
+        <label><input type="radio" name="scan_settings" value="preset" checked> Preset</label>
+        <label><input type="radio" name="scan_settings" value="current"> Keep Nanonis settings</label>
+      </div>
+      <div class="field"><label for="scan_preset">Preset <span class="unit">(scan_params_&hellip; in test_param.py)</span></label>
+        <select id="scan_preset"><option value="large">large</option></select></div>
+      <p class="hint scan-settings-info" id="scanSettingsInfo" aria-live="polite"></p>
     </fieldset>
 
     <!-- Detection -->
@@ -307,7 +323,7 @@
 
         <div class="result-card" data-panel="final">
           <h3>Final image</h3><div class="meta"></div>
-          <div class="frame"><img src="images/assem_images/image5.png" alt="Final image"><span class="placeholder">Waiting for data</span></div>
+          <div class="frame"><img alt="Final image"><span class="placeholder">Waiting for data</span></div>
           <button class="btn-card" id="scanfinalBtn" type="button">Scan final image</button>
         </div>
       </div>
@@ -357,6 +373,26 @@
     });
   }
 
+  /* ---------- Example images (shown when the page opens, until real data arrives) ---------- */
+  // panel -> file in images/assem_images/. Delete a line to leave that card empty.
+  const EXAMPLE_IMAGES = {
+    goal:       "image6.png",   // goal pattern
+    scan:       "image1.png",   // initial scan
+    detection:  "image2.png",   // molecules + obstacles
+    assignment: "image3.png",   // molecule -> goal site
+    planpath:   "image4.png",   // planned paths
+    assem:      "image4.png",   // (no separate assembly picture yet)
+    scannext:   "image5.png",   // image after assembly
+    final:      "image5.png",   // final structure
+  };
+  Object.entries(EXAMPLE_IMAGES).forEach(([panel, file]) => {
+    const card = document.querySelector(`.result-card[data-panel="${panel}"]`);
+    if (!card) return;
+    card.querySelector("img").src = "images/assem_images/" + file;
+    card.querySelector(".meta").textContent = "Example, not live data";
+    card.classList.add("example");
+  });
+
   /* ---------- Results ---------- */
   // Backend can send msg.panel = "goal" | "previous" | "assignment" | "trajectory" | "current".
   // If omitted, the image goes to "current".
@@ -364,7 +400,9 @@
     const panel = msg.panel || "current";
     const card = document.querySelector(`.result-card[data-panel="${panel}"]`);
     if (!card) { log(`Unknown result panel "${panel}"`, true); return; }
+    card.classList.remove("example");   // real data replaces the example image
     card.querySelector("img").src = msg.image;
+    CursorCoords.set(card.querySelector("img"), msg.extent);   // nm axes + cursor coordinates (coords.js)
     const hasStep = msg.step !== undefined;
     card.querySelector(".meta").textContent =
       msg.meta || (hasStep ? `Step ${msg.step} · (${msg.x}, ${msg.y})` : "");
@@ -402,6 +440,7 @@
       // Detection
       mol_min_area: num("mol_min_area"), mol_max_area: num("mol_max_area"),
       ...picker.params(),   // the selection picked on the Detection image
+      ...ScanSettings.params(),   // preset or keep Nanonis settings (scansettings.js)
 
       // Move
       move_mode: moveMode,

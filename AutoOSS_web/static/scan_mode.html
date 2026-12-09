@@ -1,12 +1,15 @@
-!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="common.css?v=17">
+<link rel="stylesheet" href="common.css?v=24">
 <script src="connection.js?v=3" defer></script>
-<script src="molpick.js?v=10"></script>
-<script src="zoom.js?v=4" defer></script>
+<script src="molpick.js?v=11"></script>
+<script src="zoom.js?v=5" defer></script>
+<script src="coords.js?v=4"></script>
+<script src="voice.js?v=3"></script>
+<script src="scansettings.js?v=1" defer></script>
 <script src="defaults.js" data-init="init/scan/init.dat" defer></script>
 <title>AutoOSS | Scan</title>
 <style>
@@ -39,7 +42,10 @@
 
 <header class="module-header">
   <h1>Scan</h1>
-  <div class="status" id="connStatus"><span class="status-dot"></span><span id="connText">Disconnected</span></div>
+  <div class="header-right">
+    <div id="voiceMount"></div>
+    <div class="status" id="connStatus"><span class="status-dot"></span><span id="connText">Disconnected</span></div>
+  </div>
 </header>
 
 <main class="layout">
@@ -72,6 +78,17 @@
         <div class="field"><label for="steps">Total steps</label><input type="number" id="steps" value="20" min="1"></div>
       </div>
       <label class="check"><input type="checkbox" id="restart"> Start from the first region</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Scan settings</legend>
+      <div class="mode-switch" role="radiogroup" aria-label="Scan settings">
+        <label><input type="radio" name="scan_settings" value="preset" checked> Preset</label>
+        <label><input type="radio" name="scan_settings" value="current"> Keep Nanonis settings</label>
+      </div>
+      <div class="field"><label for="scan_preset">Preset <span class="unit">(scan_params_&hellip; in test_param.py)</span></label>
+        <select id="scan_preset"><option value="large">large</option></select></div>
+      <p class="hint scan-settings-info" id="scanSettingsInfo" aria-live="polite"></p>
     </fieldset>
 
     <fieldset>
@@ -160,6 +177,7 @@
     const card = document.querySelector(`.result-card[data-panel="${msg.panel}"]`);
     if (!card) { log(`Unknown result panel "${msg.panel}"`, true); return; }
     card.querySelector("img").src = msg.image;
+    CursorCoords.set(card.querySelector("img"), msg.extent);   // nm axes + cursor coordinates (coords.js)
     const step = msg.step !== undefined ? `Step ${msg.step} of ${msg.total}: ` : "";
     card.querySelector(".meta").textContent = step + (msg.meta || "");
     if (msg.step !== undefined) setProgress(msg.step, msg.total);
@@ -187,6 +205,7 @@
       restart: $("restart").checked,
       mol_min_area: num("mol_min_area"), mol_max_area: num("mol_max_area"),
       ...picker.params(),   // the selection picked on the Detection image
+      ...ScanSettings.params(),   // preset or keep Nanonis settings (scansettings.js)
     };
   }
 
@@ -212,7 +231,7 @@
           case "log":    log(msg.data); break;
           case "result": handlers.onResult ? handlers.onResult(msg) : log("Result received."); break;
           case "status": log(msg.message); setRunningState(false); break;
-          case "error":  log("ERROR: " + msg.data, true); setRunningState(false); break;
+          case "error":  log("ERROR: " + msg.data, true); setRunningState(false); voice.taskFailed(); break;
           case "selection": handlers.onSelection && handlers.onSelection(msg); break;
           default:       log(`Unknown message type: ${msg.type}`, true);
         }
@@ -256,10 +275,51 @@
   });
   $("scanBtn").addEventListener("click", () => startTask("scan", "Scan of the current frame"));
   $("detectBtn").addEventListener("click", () => startTask("detect", "Molecule detection"));
-  $("stopBtn").addEventListener("click", () => {
+  function requestStop() {
+    voice.cancel();   // drop actions queued by voice ("scan and detect")
     if (conn_scan.send({ action: "stop" })) log("Stop requested. Finishing the current step...");
-  });
+  }
+  $("stopBtn").addEventListener("click", requestStop);
   $("clearLogBtn").addEventListener("click", () => { $("logs").innerHTML = ""; });
+
+  /* ---------- Voice commands (voice.js) ---------- */
+  // Say e.g. "width 30 and height 30 then scan", "detect", "set steps to 50 and start", "stop".
+  // Limits refuse out-of-range numbers; lengths accept nm (default), micrometers or angstroms.
+  const LEN = { unit: "nm" };
+  const voice = Voice.attach({
+    mount: $("voiceMount"),
+    log,
+    ignore: ["image", "images", "picture", "frame", "molecule", "molecules"],   // harmless extra words: "please scan image", "detect the molecules"
+    fields: [
+      { label: "Frame size", names: ["frame size", "scan size", "size", "width and height"], ids: ["scan_w", "scan_h"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Width",  names: ["frame width", "scan width", "width"],   ids: ["scan_w"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Height", names: ["frame height", "scan height", "height"], ids: ["scan_h"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Bounds (±)", names: ["bounds", "bound", "range"],
+        ids: ["bound_x_min", "bound_x_max", "bound_y_min", "bound_y_max"], values: (v) => [-v, v, -v, v], ...LEN, min: 1, max: 5000 },
+      { label: "X min", names: ["x min", "x minimum", "minimum x", "min x", "ex min", "xmin"], ids: ["bound_x_min"], ...LEN, min: -5000, max: 5000 },
+      { label: "X max", names: ["x max", "x maximum", "maximum x", "max x", "ex max", "xmax"], ids: ["bound_x_max"], ...LEN, min: -5000, max: 5000 },
+      { label: "Y min", names: ["y min", "y minimum", "minimum y", "min y", "why min", "ymin"], ids: ["bound_y_min"], ...LEN, min: -5000, max: 5000 },
+      { label: "Y max", names: ["y max", "y maximum", "maximum y", "max y", "why max", "ymax"], ids: ["bound_y_max"], ...LEN, min: -5000, max: 5000 },
+      { label: "Channel", names: ["channel"], ids: ["channel"], integer: true, min: 0, max: 255 },
+      { label: "Total steps", names: ["total steps", "number of steps", "step count", "steps"], ids: ["steps"], integer: true, min: 1, max: 10000 },
+      { label: "Min area", names: ["min area", "minimum area", "minimal area"], ids: ["mol_min_area"], min: 0, max: 1000 },
+      { label: "Max area", names: ["max area", "maximum area", "maximal area"], ids: ["mol_max_area"], min: 0, max: 1000 },
+    ],
+    toggles: [
+      { label: "Start from the first region", id: "restart",
+        on: ["start from the first region", "from the first region", "from the beginning", "restart"],
+        off: ["continue from the last region", "don't restart", "do not restart"] },
+    ],
+    actions: [
+      { label: "Stop", names: ["stop", "stop scan", "stop scanning", "abort", "halt"], immediate: true, run: requestStop },
+      { label: "Start scan", names: ["start scan", "start scanning", "start the scan", "start repeated scan", "repeated scan", "grid scan", "start"], button: "startBtn" },
+      { label: "Scan current frame", names: ["scan current frame", "scan the current frame", "scan this frame", "scan once", "single scan", "take a scan",
+                 "take an image", "take a picture", "acquire an image", "get an image", "scan"], button: "scanBtn" },
+      { label: "Detect molecules", names: ["detect molecules", "detect", "detection", "find molecules", "run detection",
+                 "find", "identify", "locate", "analyze", "analyse"], button: "detectBtn" },
+      { label: "Clear log", names: ["clear log", "clear the log", "clear console"], button: "clearLogBtn" },
+    ],
+  });
 </script>
 <a class="back-to-top" href="#page-top" aria-label="Back to top">&#8593; Top</a>
 <footer class="site-footer"><p>&copy; AutoOSS Control (Nanonis, STM). All rights reserved.</p></footer>
