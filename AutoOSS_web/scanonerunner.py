@@ -1,10 +1,8 @@
-import traceback
-
 from AutoOSS.utils.utils import tip_form_region
 import numpy as np
 from matplotlib import pyplot as plt
 
-from .runner_common import BaseRunner, fig_to_data_url, make_sender
+from .runner_common import BaseRunner, store_detection
 
 from AutoOSS.action_modules.scan_utils import *
 from AutoOSS.action_modules.scan_utils import scan_region_params_update
@@ -26,6 +24,10 @@ TESTABLE_VARIABLES = (
     "Scan_proportional_gain",
     "Scan_time_constant",
 )
+
+
+class SearchStopped(Exception):
+    """Raised from the MolSearch callbacks when the user presses Stop."""
 
 
 class ScanOneRunner(BaseRunner):
@@ -58,25 +60,6 @@ class ScanOneRunner(BaseRunner):
         self._area_limit = None     # mol_area_limit the MolSearch was built with
 
     # ------------------------------------------------------------------ helpers
-    def _send_current_fig(self, send_to_ui, panel, meta="", step=None, total=None):
-        """Send the current matplotlib figure (if any) to a result panel."""
-        fig = plt.gcf()
-        if fig.get_axes():  # only if a plot was actually drawn
-            msg = {
-                "type": "result",
-                "panel": panel,
-                "meta": meta,
-                "image": fig_to_data_url(fig),
-            }
-            if step is not None:
-                msg["step"] = step
-            if total is not None:
-                msg["total"] = total
-            send_to_ui(msg)
-        else:
-            send_to_ui({"type": "log", "data": f"No figure was produced for '{panel}'."})
-        plt.close("all")
-
     def update_next_region_generator(self, params, send_to_ui=None, force_reset=False):
         """Make sure a grid generator and MolSearch exist, reusing them when possible.
 
@@ -131,7 +114,8 @@ class ScanOneRunner(BaseRunner):
         send_to_ui({"type": "log", "data": "Performing scan..."})
         plt.close("all")
         self.scan_action.perform_single_scan()
-        self._send_current_fig(send_to_ui, panel="previous", meta=meta, step=step, total=total)
+        self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
+        self._send_scan_fig(send_to_ui, panel="scan_large", meta=meta, step=step, total=total)
         send_to_ui({"type": "log", "data": "Scan finished."})
 
 
@@ -159,25 +143,70 @@ class ScanOneRunner(BaseRunner):
 
         send_to_ui({"type": "log", "data": "Tip forming finished."})
 
-    def do_detect(self, params, send_to_ui):
+    def do_detect(self, params, send_to_ui, mode="large", panel="detect_large"):
         mol_area_limit = [params.get("mol_min_area", 1), params.get("mol_max_area", 15)]
         channel = params.get("channel", 30)
         send_to_ui({"type": "log",
-                    "data": f"Detecting molecules (area limit={mol_area_limit})..."})
+                    "data": f"Detecting molecules ({mode}, area limit={mol_area_limit})..."})
         plt.close("all")
+        # Only read the frame of the last image (for the nm axes); nothing is written to Nanonis.
+        scan_region_params_update(self.nano_control, self.scan_action, None, keep=True)
         mol_candidates, mol_obs, mol_candidates_obs = self.scan_action.detect_molecules_from_contours(
-            channel=channel, direction=1, mode='large', mol_area_limit=mol_area_limit)
+            channel=channel, direction=1, mode=mode, mol_area_limit=mol_area_limit, plot_img=False)
+        store_detection(self, mol_candidates, mol_obs, mol_candidates_obs)
 
-        self.mol_candidates = mol_candidates
-        self.mol_obs = mol_obs
-        self.mol_candidates_obs = mol_candidates_obs
-
-        try:
-            n = len(mol_candidates)
-        except TypeError:
-            n = "?"
-        self._send_current_fig(send_to_ui, panel="assignment", meta=f"{n} molecules")
+        n = len(mol_candidates)
+        self._send_detection_fig(send_to_ui, panel=panel, meta=f"{n} molecules, {len(mol_obs)} obstacles")
         send_to_ui({"type": "log", "data": f"Detection finished: {n} molecule candidates."})
+
+    def _scan_with_preset(self, params, send_to_ui, preset, panel, label):
+        """Scan the current frame center with a fixed preset (large or small)."""
+        plt.close("all")
+        scan_region_params_update(self.nano_control, self.scan_action,
+                                  scan_params_default=preset, keep=True)
+        send_to_ui({"type": "log", "data": f"{label}..."})
+        self.scan_action.perform_single_scan()
+        self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
+        self._send_scan_fig(send_to_ui, panel=panel)
+        send_to_ui({"type": "log", "data": f"{label} finished."})
+
+    def do_scan_large(self, params, send_to_ui):
+        self._scan_with_preset(params, send_to_ui, self.scan_params_large, "scan_large", "Scan large")
+
+    def do_scan_small(self, params, send_to_ui):
+        self._scan_with_preset(params, send_to_ui, self.scan_params_small, "scan_small", "Scan small")
+
+    def do_detect_large(self, params, send_to_ui):
+        self.do_detect(params, send_to_ui, mode="large", panel="detect_large")
+
+    def do_detect_small(self, params, send_to_ui):
+        self.do_detect(params, send_to_ui, mode="small", panel="detect_small")
+
+    def _search_callbacks(self, send_to_ui, i, mol_number):
+        """Callbacks for MolSearch: show every large scan and its detection
+        on the page while it looks for molecules."""
+        def on_scan(region):
+            if not self.is_running:
+                raise SearchStopped()
+            x, y = (round(float(v), 1) for v in region)
+            send_to_ui({"type": "log", "data": f"Large scan at ({x}, {y}) nm finished; detecting..."})
+            self.scan_action.get_scan_img(channel=30, direction=1)
+            self._send_scan_fig(send_to_ui, panel="scan_large", meta=f"region ({x}, {y}) nm")
+            plt.close("all")
+
+        def on_detect(region, mol_candidates, mol_obs, mol_candidates_obs):
+            store_detection(self, mol_candidates, mol_obs, mol_candidates_obs)
+            n = len(mol_candidates)
+            self._send_detection_fig(send_to_ui, panel="detect_large",
+                                     meta=f"{n} molecules, {len(mol_obs)} obstacles")
+            plt.close("all")
+            send_to_ui({"type": "log",
+                        "data": f"Found {n} molecule(s) in this region." if n
+                        else "No molecules in this region; moving to the next one."})
+            if not self.is_running:
+                raise SearchStopped()
+
+        return on_scan, on_detect
 
     def do_search(self, params, send_to_ui):
         """Find `mol_number` new molecules, zooming in on each one."""
@@ -196,8 +225,12 @@ class ScanOneRunner(BaseRunner):
                         "data": f"Searching for new molecule {i}/{mol_number}..."})
             plt.close("all")
 
+            on_scan, on_detect = self._search_callbacks(send_to_ui, i, mol_number)
             try:
-                mol_pos = self.find_new_mol.update_next_mol_pos()
+                mol_pos = self.find_new_mol.update_next_mol_pos(on_scan=on_scan, on_detect=on_detect)
+            except SearchStopped:
+                send_to_ui({"type": "log", "data": "Search stopped by user."})
+                return
             except Exception as e:
                 raise RuntimeError(
                     f"Could not find a new molecule (search failed after repeated tries): {e}"
@@ -210,9 +243,10 @@ class ScanOneRunner(BaseRunner):
             scan_region_params_update(self.nano_control, self.scan_action,
                                       scan_params_default=self.scan_params_small, scan_center=mol_pos)
             self.scan_action.perform_single_scan()
-            self._send_current_fig(send_to_ui, panel="search",
-                                   meta=f"molecule at {mol_pos}",
-                                   step=i, total=mol_number)
+            self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
+            self._send_scan_fig(send_to_ui, panel="scan_small",
+                                meta=f"molecule at {mol_pos}",
+                                step=i, total=mol_number)
 
         send_to_ui({"type": "log", "data": "Search finished."})
 
@@ -251,32 +285,16 @@ class ScanOneRunner(BaseRunner):
     TASKS = {
         "scan": "do_scan",
         "detect": "do_detect",
+        "apply_selection": "do_apply_selection",
+        "scan_large": "do_scan_large",
+        "detect_large": "do_detect_large",
+        "scan_small": "do_scan_small",
+        "detect_small": "do_detect_small",
         "search": "do_search",
         "tipform": "do_tipform",
         "reset_region": "do_reset_region",
         "test_one_variable": "do_test_one_variable",
     }
-
-    def run_process(self, params, websocket, loop):
-        send_to_ui = make_sender(websocket, loop)
-        task = params.get("task", "scan")
-
-        try:
-            method_name = self.TASKS.get(task)
-            if method_name is None:
-                raise ValueError(f"Unknown task '{task}'")
-            getattr(self, method_name)(params, send_to_ui)
-
-            if self.is_running:
-                send_to_ui({"type": "status", "status": "completed",
-                            "message": f"{task} completed successfully!"})
-            else:
-                send_to_ui({"type": "status", "status": "stopped",
-                            "message": f"{task} stopped."})
-
-        except Exception as e:
-            traceback.print_exc()
-            send_to_ui({"type": "error", "data": f"{type(e).__name__}: {e}"})
-        finally:
-            self.is_running = False
-            self.owner = None
+    DEFAULT_TASK = "scan"
+    # do_detect is this page's own (results go to the "assignment" card, no picking),
+    # so it replaces BaseRunner.do_detect.

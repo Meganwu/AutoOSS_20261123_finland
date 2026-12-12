@@ -65,18 +65,24 @@ class MolSearch():
         self.mol_area_limit=mol_area_limit
         self.all_mol_pos=[]
         
-    def update_next_mol_pos(self):
+    def update_next_mol_pos(self, on_scan=None, on_detect=None):
         if len(self.all_mol_pos)>0:
                 pass
         else:
-                self.all_mol_pos=self.look_for_new_mol()
+                self.all_mol_pos=self.look_for_new_mol(on_scan=on_scan, on_detect=on_detect)
 
         self.next_mol_pos=self.all_mol_pos[0]
         self.all_mol_pos=self.all_mol_pos[1:]
         return self.next_mol_pos
 
           
-    def look_for_new_mol(self, look_for_num_max=5):
+    def look_for_new_mol(self, look_for_num_max=5, on_scan=None, on_detect=None):
+        '''Scan grid regions with the large preset until molecules are found.
+
+        on_scan(region) is called after each large scan, and
+        on_detect(region, mol_candidates, mol_obs, mol_candidates_obs) after its
+        detection, e.g. so a web page can show both images while searching.
+        Either may raise to stop the search.'''
         exist_mol=False  
         look_for_num=0          
         while not exist_mol:
@@ -85,9 +91,14 @@ class MolSearch():
       
                 scan_region_params_update(self.nano_control, self.scan_action, scan_params_default=self.scan_params_large, scan_center=scan_ref_region)
                 self.scan_action.perform_single_scan()
+                if on_scan is not None:
+                        on_scan(scan_ref_region)
                 mol_candidates, mol_obs, mol_candidates_obs=self.scan_action.detect_molecules_from_contours(channel=30, direction=1, mol_area_limit=self.mol_area_limit, mode='large', plot_img=False)
                 self.all_mol_pos=mol_candidates.copy()
-                plt.show()
+                if on_detect is not None:
+                        on_detect(scan_ref_region, mol_candidates, mol_obs, mol_candidates_obs)
+                else:
+                        plt.show()
 
                 if len(mol_candidates)>0:
                         print('Molecules detected.')

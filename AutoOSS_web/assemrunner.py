@@ -1,13 +1,11 @@
 import ast
 import re
-import traceback
 
 from AutoOSS.action_modules.assem_module.assem_utils import update_mols_category
 import numpy as np
 from matplotlib import pyplot as plt
 
-from .runner_common import (BaseRunner, apply_mol_selection, detection_result, fig_to_data_url, scan_result,
-                           make_sender, prepare_scan, store_detection)
+from .runner_common import BaseRunner
 from AutoOSS.action_modules.scan_utils import *
 
 from test_param import *
@@ -19,7 +17,30 @@ from .app_config import main_nanonis_directory   # main_nanonis_directory(): the
 
 class AssemRunner(BaseRunner):
 
+    """Assemble page. Tasks (params["task"]), each its own button:
+
+        upload_goal      goal coordinates (pasted or .dat)      -> "goal" card
+        scan             initial image                          -> "scan" card
+        detect           molecules on that image                -> "detection" card   (BaseRunner)
+        apply_selection  use the molecules picked on the page                          (BaseRunner)
+        assign           molecule -> goal site                  -> "assignment" card
+        planpath         paths for the assigned molecules       -> "planpath" card
+        assem            move the molecules                     -> "assem" card
+        scannext         image after assembly                   -> "scannext" card
+    """
+
     name = "assem"
+    TASKS = {
+        "upload_goal": "do_upload_goal",
+        "scan": "do_scan",
+        "detect": "do_detect",
+        "apply_selection": "do_apply_selection",
+        "assign": "do_assign",
+        "planpath": "do_planpath",
+        "assem": "do_assem",
+        "scannext": "do_scannext",
+    }
+    DEFAULT_TASK = "assem"
 
     def __init__(self, nano_control, scan_action, move_action):
         super().__init__()
@@ -27,50 +48,10 @@ class AssemRunner(BaseRunner):
         self.scan_action = scan_action
         self.move_action = move_action
 
-        # Latest detection results, kept so a later assembly step can reuse them
-        self.mol_candidates = None
-        self.mol_obs = None
-        self.mol_candidates_obs = None
-        self.detected_mol_candidates = None   # the detector's own split (see store_detection)
-        self.detected_mol_obs = None
-
         # Goal coordinates uploaded from the page, shape (N, 2): x, y
         self.goal_coords = None
 
     # ------------------------------------------------------------------ helpers
-    def _send_current_fig(self, send_to_ui, panel, meta=""):
-        """Send the current matplotlib figure (if any) to a result panel."""
-        fig = plt.gcf()
-        if fig.get_axes():  # only if a plot was actually drawn
-            send_to_ui({
-                "type": "result",
-                "panel": panel,
-                "meta": meta,
-                "image": fig_to_data_url(fig),
-            })
-        else:
-            send_to_ui({"type": "log", "data": f"No figure was produced for '{panel}'."})
-        plt.close("all")
-
-    def _send_scan_fig(self, send_to_ui, panel, meta=""):
-        """Send the scan image with its frame in nm (msg.extent), so the page shows
-        the coordinates under the cursor; a plain figure if the frame is unknown."""
-        msg = scan_result(self.scan_action, panel, meta)
-        if msg is None:
-            self._send_current_fig(send_to_ui, panel=panel, meta=meta)
-        else:
-            send_to_ui(msg)
-
-    def _send_detection_fig(self, send_to_ui, meta=""):
-        """Send the detection figure plus the molecule coordinates, so the page
-        can let the user hover over and select molecules on the image."""
-        msg = detection_result(self.scan_action, "detection", meta,
-                               molecules=self.mol_candidates, obstacles=self.mol_obs)
-        if msg is None:
-            self._send_current_fig(send_to_ui, panel="detection", meta=meta)
-        else:
-            send_to_ui(msg)
-
     @staticmethod
     def parse_coordinates(text):
         """Parse a Python-style coordinate array or rows of x/y values."""
@@ -117,38 +98,7 @@ class AssemRunner(BaseRunner):
         self._send_current_fig(send_to_ui, panel="goal", meta=f"{filename} · {n} points")
 
     def do_scan(self, params, send_to_ui):
-        send_to_ui({"type": "log", "data": "Performing single scan..."})
-        plt.close("all")
-        prepare_scan(self.nano_control, self.scan_action, params, send_to_ui)   # page's Scan settings
-
-        self.scan_action.perform_single_scan()
-        self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
-        self._send_scan_fig(send_to_ui, panel="scan")   # "Initial image" card
-        send_to_ui({"type": "log", "data": "Scan finished."})
-
-    def do_detect(self, params, send_to_ui):
-        mol_area_limit = [params.get("mol_min_area"), params.get("mol_max_area")]
-        channel = params.get("channel", 30)
-        send_to_ui({"type": "log",
-                    "data": f"Detecting molecules (channel={channel}, area limit={mol_area_limit})..."})
-        plt.close("all")
-        mol_candidates, mol_obs, mol_candidates_obs = self.scan_action.detect_molecules_from_contours(
-            channel=channel, direction=1, mode='large', mol_area_limit=mol_area_limit)
-
-        store_detection(self, mol_candidates, mol_obs, mol_candidates_obs)
-
-        try:
-            n = len(mol_candidates)
-        except TypeError:
-            n = "?"
-        self._send_detection_fig(send_to_ui, meta=f"{n} molecules, {len(mol_obs)} obstacles")  # selectable
-        send_to_ui({"type": "log", "data": f"Detection finished: {n} molecule candidates."})
-
-    def do_apply_selection(self, params, send_to_ui):
-        """Selected items -> mol_candidates, the rest -> mol_obs (see runner_common).
-        Assignment then uses these mol_candidates."""
-        apply_mol_selection(self, params, send_to_ui)
-
+        self.scan_and_send(params, send_to_ui, panel="scan", label="Scan")   # "Initial image" card
 
     def do_assign(self, params, send_to_ui):
         if self.mol_candidates is None:
@@ -238,51 +188,4 @@ class AssemRunner(BaseRunner):
 
 
     def do_scannext(self, params, send_to_ui):
-        send_to_ui({"type": "log", "data": "Performing next scan..."})
-        plt.close("all")
-        prepare_scan(self.nano_control, self.scan_action, params, send_to_ui)   # page's Scan settings
-
-        self.scan_action.perform_single_scan()
-        self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
-        self._send_scan_fig(send_to_ui, panel="scannext")   # "Initial image" card
-        send_to_ui({"type": "log", "data": "Next scan finished."})
-
-
-    # ------------------------------------------------------------------ entry
-    def run_process(self, params, websocket, loop):
-        send_to_ui = make_sender(websocket, loop)
-        task = params.get("task", "assem")
-
-        try:
-            if task == "scan":
-                self.do_scan(params, send_to_ui)
-            elif task == "detect":
-                self.do_detect(params, send_to_ui)
-            elif task == "apply_selection":
-                self.do_apply_selection(params, send_to_ui)
-            elif task == "upload_goal":
-                self.do_upload_goal(params, send_to_ui)
-            elif task == "assign":
-                self.do_assign(params, send_to_ui)
-            elif task == "planpath":
-                self.do_planpath(params, send_to_ui)
-            elif task == "assem":
-                self.do_assem(params, send_to_ui)
-            elif task == "scannext":
-                self.do_scannext(params, send_to_ui)
-            else:
-                raise ValueError(f"Unknown task '{task}'")
-
-            if self.is_running:
-                send_to_ui({"type": "status", "status": "completed",
-                            "message": f"{task.capitalize()} completed successfully!"})
-            else:
-                send_to_ui({"type": "status", "status": "stopped",
-                            "message": f"{task.capitalize()} stopped."})
-
-        except Exception as e:
-            traceback.print_exc()
-            send_to_ui({"type": "error", "data": f"{type(e).__name__}: {e}"})
-        finally:
-            self.is_running = False
-            self.owner = None
+        self.scan_and_send(params, send_to_ui, panel="scannext", label="Scan after assembly")

@@ -3,10 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="common.css?v=6">
+<link rel="stylesheet" href="common.css?v=24">
 <script src="connection.js?v=3" defer></script>
+<script src="molpick.js?v=11"></script>
+<script src="zoom.js?v=5" defer></script>
+<script src="coords.js?v=4"></script>
+<script src="scansettings.js?v=1" defer></script>
 <script src="defaults.js" data-init="init/move/init.dat" defer></script>
 <title>AutoOSS | Move</title>
+<style>
+  .btn-card {
+    width: 100%; margin-top: 8px; padding: 7px; font-size: 12px;
+    background: var(--button-primary); color: var(--button-primary-text); border-color: #c9dfd0;
+  }
+</style>
 </head>
 <body>
 <nav id="page-top" class="site-nav" aria-label="Main navigation">
@@ -60,6 +70,18 @@
         <div class="field"><label for="channel">Channel</label><input type="number" id="channel" value="30"></div>
         <div class="field"><label for="steps">Total steps</label><input type="number" id="steps" value="20"></div>
       </div>
+    </fieldset>
+
+    <!-- Scan settings (scansettings.js) -->
+    <fieldset>
+      <legend>Scan settings</legend>
+      <div class="mode-switch" role="radiogroup" aria-label="Scan settings">
+        <label><input type="radio" name="scan_settings" value="preset" checked> Preset</label>
+        <label><input type="radio" name="scan_settings" value="current"> Keep Nanonis settings</label>
+      </div>
+      <div class="field"><label for="scan_preset">Preset <span class="unit">(scan_params_&hellip; in test_param.py)</span></label>
+        <select id="scan_preset"><option value="large">large</option></select></div>
+      <p class="hint scan-settings-info" id="scanSettingsInfo" aria-live="polite"></p>
     </fieldset>
 
     <!-- Detection -->
@@ -140,25 +162,30 @@
     <div class="panel">
       <h2>Results</h2>
       <div class="results-grid">
-        <div class="result-card" data-panel="goal">
+        <div class="result-card" data-panel="scan">
           <h3>Initial image</h3><div class="meta"></div>
-          <div class="frame"><img src="images/move_images/initial.png" alt="Goal configuration"><span class="placeholder">Waiting for data</span></div>
+          <div class="frame"><img src="images/move_images/initial.png" alt="Initial image"><span class="placeholder">Click Scan to capture the initial image</span></div>
+          <button class="btn-card" id="scanBtn" type="button">Scan</button>
         </div>
-        <div class="result-card" data-panel="previous">
-          <h3>Current image</h3><div class="meta"></div>
-          <div class="frame"><img src="images/move_images/current.png" alt="Previous scan"><span class="placeholder">Waiting for data</span></div>
+        <div class="result-card" data-panel="detection">
+          <h3>Detection</h3><div class="meta"></div>
+          <div class="frame"><img src="images/move_images/current.png" alt="Molecule detection"><span class="placeholder">Scan first, then click Detect</span></div>
+          <button class="btn-card" id="detectBtn" type="button">Detect</button>
+          <!-- molpick.js adds the overlay and the molecule / obstacle list here -->
         </div>
-        <div class="result-card" data-panel="assignment">
-          <h3>Designed Trajectory</h3><div class="meta"></div>
-          <div class="frame"><img src="images/move_images/design.png" alt="Molecule assignment"><span class="placeholder">Waiting for data</span></div>
+        <div class="result-card" data-panel="design">
+          <h3>Designed trajectory</h3><div class="meta">Example</div>
+          <div class="frame"><img src="images/move_images/design.png" alt="Designed trajectory"><span class="placeholder">Waiting for data</span></div>
         </div>
-        <div class="result-card" data-panel="trajectory">
+        <div class="result-card" data-panel="signal">
           <h3>Line profile (move)</h3><div class="meta"></div>
-          <div class="frame"><img src="images/move_images/line.png" alt="Tip trajectory"><span class="placeholder">Waiting for data</span></div>
+          <div class="frame"><img src="images/move_images/line.png" alt="Move signal"><span class="placeholder">Waiting for data</span></div>
+          <button class="btn-card" id="moveBtn" type="button">Move</button>
         </div>
-        <div class="result-card" data-panel="current">
+        <div class="result-card" data-panel="scannext">
           <h3>Next image</h3><div class="meta"></div>
-          <div class="frame"><img src="images/move_images/current.png" alt="Current scan"><span class="placeholder">Waiting for data</span></div>
+          <div class="frame"><img src="images/move_images/current.png" alt="Next image"><span class="placeholder">Waiting for data</span></div>
+          <button class="btn-card" id="scannextBtn" type="button">Scan image after move</button>
         </div>
       </div>
     </div>
@@ -188,8 +215,9 @@
   }
 
   function setRunningState(running) {
-    $("startBtn").disabled = running;
+    ["startBtn", "scanBtn", "detectBtn", "moveBtn", "scannextBtn"].forEach(id => $(id).disabled = running);
     $("stopBtn").disabled = !running;
+    picker.setBusy(running);
   }
 
   function setConnected(connected) {
@@ -210,22 +238,33 @@
   }
 
   /* ---------- Results ---------- */
-  // Backend can send msg.panel = "goal" | "previous" | "assignment" | "trajectory" | "current".
-  // If omitted, the image goes to "current" (matches the old single-image behaviour).
+  // Backend sends msg.panel = "scan" | "detection" | "signal" | "scannext" (see moverunner.py).
   function showResult(msg) {
-    const panel = msg.panel || "current";
-    const card = document.querySelector(`.result-card[data-panel="${panel}"]`);
-    if (!card) { log(`Unknown result panel "${panel}"`, true); return; }
+    const card = document.querySelector(`.result-card[data-panel="${msg.panel}"]`);
+    if (!card) { log(`Unknown result panel "${msg.panel}"`, true); return; }
     card.querySelector("img").src = msg.image;
-    card.querySelector(".meta").textContent =
-      msg.step !== undefined ? `Step ${msg.step} Â· (${msg.x}, ${msg.y})` : "";
-    log(`Received ${panel} figure for step ${msg.step} at (${msg.x}, ${msg.y})`);
+    CursorCoords.set(card.querySelector("img"), msg.extent);   // nm axes + cursor coordinates (coords.js)
+    card.querySelector(".meta").textContent = msg.meta || "";
+    log(`Received ${msg.panel} figure.`);
+    if (msg.panel === "detection") picker.setup(msg);
   }
 
+  /* ---------- Picking molecules / obstacles (molpick.js) ---------- */
+  // "Use selection": selected items -> mol_candidates, the rest -> mol_obs;
+  // nothing selected -> the detected split.
+  const picker = MolPicker.create({
+    card: document.querySelector('.result-card[data-panel="detection"]'),
+    log,
+    onApply: (label) => startTask("apply_selection", label),
+  });
+
   /* ---------- Parameters ---------- */
-  function collectParams() {
+  // task: "move" (Start / Move), "scan", "detect", "apply_selection", "scannext"
+  function collectParams(task = "move") {
     const mode = getMoveMode();
     const params = {
+      task,
+
       // Scan region
       bound_x_min: num("bound_x_min"), bound_x_max: num("bound_x_max"),
       bound_y_min: num("bound_y_min"), bound_y_max: num("bound_y_max"),
@@ -245,7 +284,10 @@
       drop_bias: num("drop_bias"), drop_current: num("drop_current"),
 
       // Mode
-      move_mode: mode
+      move_mode: mode,
+
+      ...picker.params(),         // the selection picked on the Detection image
+      ...ScanSettings.params(),   // preset or keep Nanonis settings (scansettings.js)
     };
 
     if (mode === "constant_current") {
@@ -282,6 +324,7 @@
             case "result": handlers.onResult ? handlers.onResult(msg) : log("Result received."); break;
             case "status": log(msg.message); setRunningState(false); break;
             case "error":  log("ERROR: " + msg.data, true); setRunningState(false); break;
+            case "selection": handlers.onSelection && handlers.onSelection(msg); break;
             default:       log(`Unknown message type: ${msg.type}`, true);
         }
         };
@@ -300,13 +343,22 @@
     return { send };
     }
 
-    const conn_move = connectRunner("move", { onResult: showResult });
+    const conn_move = connectRunner("move", { onResult: showResult, onSelection: picker.onApplied });
 
-    $("startBtn").addEventListener("click", () => {
-        if (conn_move.send({ action: "start", params: collectParams() })) setRunningState(true);
-    });
+    function startTask(task, label) {
+        if (conn_move.send({ action: "start", params: collectParams(task) })) {
+            setRunningState(true);
+            log(`${label} requested...`);
+        }
+    }
+
+    $("startBtn").addEventListener("click", () => startTask("move", "Move-current search"));
+    $("moveBtn").addEventListener("click", () => startTask("move", "Move-current search"));
+    $("scanBtn").addEventListener("click", () => startTask("scan", "Scan before the move"));
+    $("detectBtn").addEventListener("click", () => startTask("detect", "Molecule detection"));
+    $("scannextBtn").addEventListener("click", () => startTask("scannext", "Scan after the move"));
     $("stopBtn").addEventListener("click", () => {
-        if (conn_move.send({ action: "stop" })) setRunningState(false);
+        if (conn_move.send({ action: "stop" })) log("Stop requested. Finishing the current step...");
     });
     $("clearLogBtn").addEventListener("click", () => { $("logs").innerHTML = ""; });
     document.querySelectorAll('input[name="move_mode"]').forEach(r =>

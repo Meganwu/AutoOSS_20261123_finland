@@ -1,4 +1,4 @@
-import traceback
+import math
 
 from matplotlib import pyplot as plt
 
@@ -7,13 +7,29 @@ from AutoOSS.action_modules.scan_utils import *      # scan_region_params_update
 from test_param import *
 
 from .app_config import main_nanonis_directory   # main_nanonis_directory(): the folder Nanonis writes to
-from .runner_common import (BaseRunner, apply_mol_selection, detection_result, fig_to_data_url, scan_result,
-                           make_sender, prepare_scan, store_detection)
+from .runner_common import BaseRunner, prepare_scan, scan_result
 
 
 class ScanRunner(BaseRunner):
+    """Scan page. Tasks (params["task"]):
+
+        scan                one scan of the current frame       -> "scan" card
+        grid_scan           repeated scan over the bounds       -> "scan" card
+        detect_global_prop  global properties of the last image -> "global_prop" card + metrics box
+        detect_mol          molecules on the last image         -> "detection" card   (BaseRunner.do_detect)
+        detect              same as detect_mol (voice, older pages)
+        apply_selection     use the molecules picked on the page                      (BaseRunner)
+    """
 
     name = "scan"
+    TASKS = {
+        "scan": "do_scan",
+        "grid_scan": "do_grid_scan",
+        "detect_global_prop": "do_detect_global_prop",
+        "detect_mol": "do_detect",
+        "detect": "do_detect",
+        "apply_selection": "do_apply_selection",
+    }
 
     def __init__(self, nano_control, scan_action):
         super().__init__()
@@ -26,46 +42,12 @@ class ScanRunner(BaseRunner):
         self._grid_key = None
 
 
-    def _send_current_fig(self, send_to_ui, panel, meta="", step=None, total=None):
-        """Send the current matplotlib figure (if any) to a result panel."""
-        fig = plt.gcf()
-        if fig.get_axes():  # only if a plot was actually drawn
-            msg = {
-                "type": "result",
-                "panel": panel,
-                "meta": meta,
-                "image": fig_to_data_url(fig),
-            }
-            if step is not None:
-                msg["step"] = step
-            if total is not None:
-                msg["total"] = total
-            send_to_ui(msg)
-        else:
-            send_to_ui({"type": "log", "data": f"No figure was produced for '{panel}'."})
-        plt.close("all")
-
-
-    def _send_scan_fig(self, send_to_ui, panel, meta="", step=None, total=None):
-        """Send the scan image with its frame in nm (msg.extent), so the page shows
-        the coordinates under the cursor; a plain figure if the frame is unknown."""
-        msg = scan_result(self.scan_action, panel, meta)
-        if msg is None:
-            self._send_current_fig(send_to_ui, panel, meta=meta, step=step, total=total)
-            return
-        if step is not None:
-            msg["step"] = step
-        if total is not None:
-            msg["total"] = total
-        send_to_ui(msg)
-
-
     @staticmethod
     def _frame_text(sa):
         return (f"center ({sa.Scan_center_x:.1f}, {sa.Scan_center_y:.1f}) nm, "
                 f"size {sa.Scan_size_w:.1f} x {sa.Scan_size_h:.1f} nm")
 
-    def do_scan(self, send_to_ui, params):
+    def do_scan(self, params, send_to_ui):
         """One scan of the frame currently set in Nanonis, with the page's Scan settings."""
         plt.close("all")
         prepare_scan(self.nano_control, self.scan_action, params, send_to_ui)
@@ -76,6 +58,41 @@ class ScanRunner(BaseRunner):
         self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
         self._send_scan_fig(send_to_ui, panel="scan", meta=frame)
         send_to_ui({"type": "log", "data": "Scan finished."})
+
+    def do_detect_global_prop(self, params, send_to_ui):
+        """Image global properties (streaks, terraces, roughness, spots) of the last image.
+
+        Sends the "global_prop" card: img_global_prop.terrace_labels as an image
+        (nm extent, so zoom / download / cursor coordinates work),
+        plus msg.metrics for the metrics box under the card.
+        """
+        channel = params.get("channel", 30)
+        send_to_ui({"type": "log", "data": "Computing the image global properties of the last image..."})
+        plt.close("all")
+        # Only read the frame of the last image (for the nm axes); nothing is written to Nanonis.
+        scan_region_params_update(self.nano_control, self.scan_action, None, keep=True)
+        metrics = self.scan_action.detect_img_global_properties(channel=channel, direction=1, plot_img=False)
+        prop = self.scan_action.img_global_prop
+
+        plt.close("all")
+        fig, ax = plt.subplots()
+        extent = [float(v) for v in prop.scan_bound]   # nm: left, right, bottom, top
+        # Terrace labels: 0 = step edges / regions too small to be a terrace, 1..N = terraces.
+        ax.imshow(prop.terrace_labels, cmap="nipy_spectral", extent=extent, interpolation="nearest")
+
+        # NaN (e.g. no terraces found) is not valid JSON for the page: send null.
+        metrics = {k: (None if isinstance(v, float) and not math.isfinite(v) else v)
+                   for k, v in metrics.items()}
+        summary = (f"{metrics['terrace_count']} terrace(s), "
+                   f"streak amplitude {metrics['streak_amplitude']:.4f}, "
+                   f"{metrics['spot_count']} spot(s). Colours: terrace labels; black: step edges")
+        msg = scan_result(self.scan_action, "global_prop", meta=summary)
+        if msg is None:
+            self._send_current_fig(send_to_ui, panel="global_prop", meta=summary)
+        else:
+            msg["metrics"] = metrics
+            send_to_ui(msg)
+        send_to_ui({"type": "log", "data": f"Global properties: {summary.split('. Colours')[0]}."})
 
     def _get_grid(self, params, send_to_ui):
         """The region grid for these bounds and frame size; a new one if they changed."""
@@ -94,7 +111,7 @@ class ScanRunner(BaseRunner):
                         f"New grid: {self.grid.cols_num} x {self.grid.rows_num} = {len(self.grid.order)} regions."})
         return self.grid
 
-    def do_grid_scan(self, send_to_ui, params):
+    def do_grid_scan(self, params, send_to_ui):
         """Scan region after region of the grid, moving the frame each time."""
         grid = self._get_grid(params, send_to_ui)
         w, h = params["scan_w"], params["scan_h"]
@@ -125,67 +142,3 @@ class ScanRunner(BaseRunner):
 
         if grid.id >= n_regions:
             send_to_ui({"type": "log", "data": "Reached the last region; the next run starts from the first."})
-
-
-    def do_detect(self, send_to_ui, params):
-        mol_area_limit = [params.get("mol_min_area"), params.get("mol_max_area")]
-        channel = params.get("channel", 30)
-        send_to_ui({"type": "log",
-                    "data": f"Detecting molecules (channel={channel}, area limit={mol_area_limit})..."})
-        plt.close("all")
-        # Only read the frame of the last image (for the nm axes); detection changes nothing in Nanonis.
-        scan_region_params_update(self.nano_control, self.scan_action, None, keep=True)
-        mol_candidates, mol_obs, mol_candidates_obs = self.scan_action.detect_molecules_from_contours(
-            channel=channel, direction=1, mode='large', mol_area_limit=mol_area_limit)
-
-        store_detection(self, mol_candidates, mol_obs, mol_candidates_obs)
-
-        try:
-            n = len(mol_candidates)
-        except TypeError:
-            n = "?"
-        meta = f"{n} molecules, {len(mol_obs)} obstacles"
-        msg = detection_result(self.scan_action, "detection", meta,
-                               molecules=mol_candidates, obstacles=mol_obs)
-        if msg is None:   # no figure or frame to pick from: plain image
-            self._send_current_fig(send_to_ui, panel="detection", meta=meta)
-        else:
-            send_to_ui(msg)
-        send_to_ui({"type": "log", "data": f"Detection finished: {n} molecule candidates."})
-
-    def do_apply_selection(self, send_to_ui, params):
-        """Selected items -> mol_candidates, the rest -> mol_obs (see runner_common)."""
-        apply_mol_selection(self, params, send_to_ui)
-
-
-
-    def run_process(self, params, websocket, loop):
-        send_to_ui = make_sender(websocket, loop)
-        task = params.get("task")
-
-        try:
-            if task == "scan":
-                self.do_scan(send_to_ui, params)
-            elif task == "grid_scan":
-                self.do_grid_scan(send_to_ui, params)
-            elif task == "detect":
-                self.do_detect(send_to_ui, params)
-            elif task == "apply_selection":
-                self.do_apply_selection(send_to_ui, params)
-
-            else:
-                raise ValueError(f"Unknown task '{task}'")
-
-            if self.is_running:
-                send_to_ui({"type": "status", "status": "completed",
-                            "message": f"{task.capitalize()} completed successfully!"})
-            else:
-                send_to_ui({"type": "status", "status": "stopped",
-                            "message": f"{task.capitalize()} stopped."})
-
-        except Exception as e:
-            traceback.print_exc()
-            send_to_ui({"type": "error", "data": f"{type(e).__name__}: {e}"})
-        finally:
-            self.is_running = False
-            self.owner = None

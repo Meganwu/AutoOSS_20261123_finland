@@ -8,6 +8,7 @@ import sys
 import os
 import time
 from ast import literal_eval
+from AutoOSS.img_modules.img_global_prop import img_global_property
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -26,7 +27,7 @@ class ScanModule(nanonisController):
 
     # Default parameters (class-level constant)
     DEFAULT_PARAMS = {
-        "Scan_area": [-30, 30, -30, 30],         # (X_start, X_end, Y_start, Y_end) in nm
+        "Scan_area": [-30, 30, -30, 30],         # manipulate region (X_start, X_end, Y_start, Y_end) in nm
         "Scan_center_x": 0,                      # (X_center) in nm
         "Scan_center_y": 0,                      # (Y_center) in nm
         "Scan_size_w": 20,                       # Scan image size in nm
@@ -36,11 +37,20 @@ class ScanModule(nanonisController):
         "Scan_speed": 7.3,                      # Scan speed in nm/s
         "Scan_bias": 1.0,                      # Sample bias in V
         "Scan_current": 0.002,                    # Tunneling current setpoint in nA
-        "Scan_height": 0.1,                    # Scan height in nm (used in Constant Height mode)
         "Scan_c_height_ref_pos": None,                    # Scan reference point in nm (used in Constant Height mode)
         "Scan_c_height_ref_bias": None,                    # Scan reference bias (used in Constant Height mode)
         "Scan_c_height_ref_current": None,                    # Scan reference current (used in Constant Height mode)
         "Scan_mode": "Constant Current",       # Scan mode: 'Constant Current' or 'Constant Height'
+
+        "Scan_movetip_liftup": False,                    # default: False, whether to lift up the tip when changing bias or current 
+        "Scan_movetip_bias": None,                    # default: None, Scan bias in V ), avoid collision or impact on the surface when changing tip position
+        "Scan_movetip_current": None,                    # default: None, Scan current (or lower) in nA 
+        "Scan_movetip_liftup_height": 5,                    # default: 5 in nm, the height of liftup to avoid collision or impact on the surface when changing bias, current and reference point.
+        
+        "Scan_height_ref_bias": 0.1,                    # the bias in V at the reference height (used in Constant Height mode)
+        "Scan_height_ref_current": 0.1,                    # the current in nA at the reference height (used in Constant Height mode)
+        "Scan_height": 0.1,                    # Scan height in nmreferred to the reference height (used in Constant Height mode)
+
         "Scan_direction": "down",              # Scan direction: 'up' or 'down'
         "Scan_proportional_gain": None,        # Scan P gain proportional nm, default: 0.0012
         "Scan_time_constant": None,           # Scan time constant in s, default: 0.0001
@@ -238,7 +248,19 @@ class ScanModule(nanonisController):
 
         with open(save_name, 'wb') as f:
             pickle.dump({'img': img, 'Scan_center_x': self.Scan_center_x, 'Scan_center_y': self.Scan_center_y, 'Scan_size_w': self.Scan_size_w, 'Scan_size_h': self.Scan_size_h, 'Scan_angle': self.Scan_angle}, f)
-   
+
+
+    def detect_img_global_properties(self, channel=30, direction=1, plot_img=True):
+        '''detect image global properties from scanning image'''
+        img = self.get_scan_img(channel=channel, direction=direction)
+        img = numpy_f4_to_grayscale(img)
+        img_global_prop=img_global_property(img, scan_mid_x= self.Scan_center_x, scan_mid_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
+        metrics=img_global_prop.analyze(min_area=10, max_area=1000, streak_rows=5, min_terrace_area=500)
+        if plot_img:
+            plt.show()
+        self.img_global_prop=img_global_prop
+        print('image global properties:', metrics)
+        return metrics
 
     def detect_molecules_from_contours(self, channel=30, direction=1, mode='small', mol_area_limit=[1.0, 3.5], from_points=True, gradient=True, plot_img=True):
         '''dectect molecule based on size or distance in a scanning image'''
@@ -257,7 +279,7 @@ class ScanModule(nanonisController):
             plt.show()
     
         mol_obs=[mol for mol in mol_candidates_obs if mol not in mol_candidates]
-        self.img_prop=img_large_prop
+        self.img_mol_prop=img_large_prop
         print('selective ***** points:', mol_candidates)
         print('detected obstacles ***** points:', mol_obs)
         print('total detected points:', mol_candidates_obs)
@@ -284,7 +306,7 @@ class ScanModule(nanonisController):
             plt.show()
     
         mol_obs=[mol for mol in mol_candidates_obs if mol not in mol_candidates]
-        self.img_prop=img_large_prop
+        self.img_mol_prop=img_large_prop
         print('selective ***** points:', mol_candidates)
         print('detected obstacles ***** points:', mol_obs)
         print('total detected points:', mol_candidates_obs)

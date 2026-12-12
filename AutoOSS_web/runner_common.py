@@ -3,6 +3,11 @@ import io
 import json
 import base64
 import asyncio
+import traceback
+
+from matplotlib import pyplot as plt   # the server selects the "Agg" backend before importing runners
+
+from AutoOSS.action_modules.scan_utils import scan_region_params_update
 
 
 # ============================================================
@@ -46,9 +51,6 @@ def prepare_scan(nano_control, scan_action, params, send_to_ui=None, scan_center
     """Set scan_action up for the next perform_single_scan, as chosen on the page
     (see above). The frame is the one in Nanonis unless scan_center / scan_size are
     given (the repeated scan moves the frame)."""
-    # Imported here so this module also loads without the instrument packages.
-    from AutoOSS.action_modules.scan_utils import scan_region_params_update
-
     mode = params.get("scan_settings", "preset")
     if mode == "current":
         read_nanonis_scan_settings(nano_control, scan_action)
@@ -89,7 +91,6 @@ def _framed_png(fig, extent, limits=None):
     """PNG of the figure's main axes filling the whole image (no ticks, no padding),
     so a fraction of the image width/height maps directly to `extent` in nm.
     limits: (xmin, xmax, ymin, ymax) of the axes; None keeps the axes' own limits."""
-    from matplotlib import pyplot as plt
     x0, x1, y0, y1 = extent
     ax = fig.gca()
     for other in list(fig.axes):      # drop colorbars etc.
@@ -125,7 +126,6 @@ def scan_result(scan_action, panel, meta=""):
     """A "result" message for a raw scan image (drawn by get_scan_img in pixels),
     with msg.extent = the scan frame in nm, so the page can show the nm
     coordinates under the cursor. Returns None if there is no figure or frame."""
-    from matplotlib import pyplot as plt
     fig = plt.gcf()
     extent = scan_frame_extent(scan_action)
     if not fig.get_axes() or extent is None:
@@ -140,11 +140,10 @@ def detection_result(scan_action, panel, meta="", molecules=None, obstacles=None
     The current matplotlib figure is saved with the axes filling the whole
     image (no ticks, no padding), so a fraction of the image width/height maps
     directly to the scan extent in nm. Returns None if there is no figure or
-    no scan frame (scan_action.img_prop) to map it to.
+    no scan frame (scan_action.img_mol_prop, formerly img_prop) to map it to.
     """
-    from matplotlib import pyplot as plt
     fig = plt.gcf()
-    img_prop = getattr(scan_action, "img_prop", None)
+    img_prop = getattr(scan_action, "img_mol_prop", None) or getattr(scan_action, "img_prop", None)
     if not fig.get_axes() or img_prop is None:
         return None
 
@@ -247,13 +246,127 @@ def make_sender(websocket, loop):
 
 
 class BaseRunner:
-    """Common state for every routine. Subclasses implement run_process()."""
+    """What every routine shares: running state, task dispatch, figure senders
+    and the scan / detect / selection tasks.
 
-    name = "routine"   # shown in messages, e.g. "scan", "move"
+    A runner lists its tasks in TASKS = {task: method name}. Each method is
+    called as method(params, send_to_ui); a request without a task runs
+    DEFAULT_TASK. A runner overrides a shared task (e.g. do_detect) by defining
+    its own method with the same name.
+    """
+
+    name = "routine"     # shown in messages, e.g. "scan", "move"
+    TASKS = {}
+    DEFAULT_TASK = None
 
     def __init__(self):
         self.is_running = False
         self.owner = None   # the WebSocket connection that started the run
 
+        # Latest detection (see store_detection / apply_mol_selection)
+        self.mol_candidates = None
+        self.mol_obs = None
+        self.mol_candidates_obs = None
+        self.detected_mol_candidates = None
+        self.detected_mol_obs = None
+
+    # ------------------------------------------------------------------ entry
     def run_process(self, params, websocket, loop):
-        raise NotImplementedError
+        send_to_ui = make_sender(websocket, loop)
+        task = params.get("task") or self.DEFAULT_TASK
+
+        try:
+            method_name = self.TASKS.get(task)
+            if method_name is None:
+                raise ValueError(f"Unknown task '{task}'")
+            getattr(self, method_name)(params, send_to_ui)
+
+            if self.is_running:
+                send_to_ui({"type": "status", "status": "completed",
+                            "message": f"{task.replace('_', ' ').capitalize()} completed successfully!"})
+            else:
+                send_to_ui({"type": "status", "status": "stopped",
+                            "message": f"{task.replace('_', ' ').capitalize()} stopped."})
+
+        except Exception as e:
+            traceback.print_exc()
+            send_to_ui({"type": "error", "data": f"{type(e).__name__}: {e}"})
+        finally:
+            self.is_running = False
+            self.owner = None
+
+    # ------------------------------------------------------------------ figures
+    def _send_current_fig(self, send_to_ui, panel, meta="", step=None, total=None):
+        """Send the current matplotlib figure (if any) to a result panel."""
+        fig = plt.gcf()
+        if fig.get_axes():  # only if a plot was actually drawn
+            msg = {"type": "result", "panel": panel, "meta": meta, "image": fig_to_data_url(fig)}
+            if step is not None:
+                msg["step"] = step
+            if total is not None:
+                msg["total"] = total
+            send_to_ui(msg)
+        else:
+            send_to_ui({"type": "log", "data": f"No figure was produced for '{panel}'."})
+        plt.close("all")
+
+    def _send_scan_fig(self, send_to_ui, panel, meta="", step=None, total=None):
+        """Send the scan image with its frame in nm (msg.extent), so the page shows
+        the coordinates under the cursor; a plain figure if the frame is unknown."""
+        msg = scan_result(self.scan_action, panel, meta)
+        if msg is None:
+            self._send_current_fig(send_to_ui, panel, meta=meta, step=step, total=total)
+            return
+        if step is not None:
+            msg["step"] = step
+        if total is not None:
+            msg["total"] = total
+        send_to_ui(msg)
+
+    def _send_detection_fig(self, send_to_ui, meta="", panel="detection"):
+        """Send the detection figure plus the molecule coordinates, so the page
+        can let the user hover over and select molecules on the image."""
+        msg = detection_result(self.scan_action, panel, meta,
+                               molecules=self.mol_candidates, obstacles=self.mol_obs)
+        if msg is None:
+            self._send_current_fig(send_to_ui, panel=panel, meta=meta)
+        else:
+            send_to_ui(msg)
+
+    # ------------------------------------------------------------------ shared tasks
+    def scan_and_send(self, params, send_to_ui, panel, label):
+        """One scan with the page's Scan settings (prepare_scan), shown on `panel`."""
+        plt.close("all")
+        prepare_scan(self.nano_control, self.scan_action, params, send_to_ui)
+        send_to_ui({"type": "log", "data": f"{label}..."})
+        self.scan_action.perform_single_scan()
+        self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
+        self._send_scan_fig(send_to_ui, panel=panel)
+        send_to_ui({"type": "log", "data": f"{label} finished."})
+
+    def do_detect(self, params, send_to_ui):
+        """Detect molecules on the last image; the page can then pick from them."""
+
+        mol_area_limit = [params.get("mol_min_area"), params.get("mol_max_area")]
+        channel = params.get("channel", 30)
+        mode = params.get("detect_mode") or "large"   # pages without the option keep "large"
+        send_to_ui({"type": "log",
+                    "data": f"Detecting molecules (channel={channel}, mode={mode}, area limit={mol_area_limit})..."})
+        plt.close("all")
+        # Only read the frame of the last image (for the nm axes); detection changes nothing in Nanonis.
+        scan_region_params_update(self.nano_control, self.scan_action, None, keep=True)
+        mol_candidates, mol_obs, mol_candidates_obs = self.scan_action.detect_molecules_from_contours(
+            channel=channel, direction=1, mode=mode, mol_area_limit=mol_area_limit)
+
+        store_detection(self, mol_candidates, mol_obs, mol_candidates_obs)
+
+        try:
+            n = len(mol_candidates)
+        except TypeError:
+            n = "?"
+        self._send_detection_fig(send_to_ui, meta=f"{n} molecules, {len(mol_obs)} obstacles")
+        send_to_ui({"type": "log", "data": f"Detection finished: {n} molecule candidates."})
+
+    def do_apply_selection(self, params, send_to_ui):
+        """Selected items -> mol_candidates, the rest -> mol_obs (see apply_mol_selection)."""
+        apply_mol_selection(self, params, send_to_ui)

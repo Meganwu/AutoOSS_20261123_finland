@@ -1,8 +1,11 @@
 ﻿<!DOCTYPE html>
 <html lang="en">
 <head>
-<link rel="stylesheet" href="common.css?v=6">
+<link rel="stylesheet" href="common.css?v=24">
 <script src="connection.js?v=3" defer></script>
+<script src="molpick.js?v=11"></script>
+<script src="zoom.js?v=5" defer></script>
+<script src="coords.js?v=4"></script>
 <script src="defaults.js" data-init="init/scanone/init.dat" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -131,19 +134,7 @@
   .display { display: flex; flex-direction: column; gap: 20px; }
   .display h2 { font-size: 15px; margin: 0 0 12px; }
 
-  .results-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px;
-  }
-  .result-card h3 { font-size: 13px; margin: 0 0 4px; }
-  .result-card .meta { font-size: 11px; color: var(--muted); min-height: 1.4em; margin-bottom: 6px; }
-  .result-card .frame {
-    aspect-ratio: 1 / 1; border: 1px solid var(--border); border-radius: var(--radius);
-    background: #fafafa; display: flex; align-items: center; justify-content: center; overflow: hidden;
-  }
-  .result-card img { width: 100%; height: 100%; object-fit: contain; }
-  .result-card img:not([src]), .result-card img[src=""] { display: none; }
-  .result-card .placeholder { font-size: 12px; color: var(--muted); padding: 10px; text-align: center; }
-  .result-card img[src]:not([src=""]) + .placeholder { display: none; }
+  /* Result cards, images, zoom and picking: common.css */
 
   .console-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .console-head h2 { margin: 0; }
@@ -152,6 +143,11 @@
   .btn-diss, .btn-move, .btn-measure {
     background: var(--button-primary); color: var(--button-primary-text); border: 1px solid #c9dfd0;
     border-radius: var(--radius); padding: 8px; font-weight: 600; font-size: 12px; cursor: pointer;
+  }
+  .btn-card {
+    background: var(--button-primary); color: var(--button-primary-text); border: 1px solid #c9dfd0;
+    border-radius: var(--radius); padding: 6px; font-weight: 600; font-size: 12px; cursor: pointer;
+    margin-top: 6px; width: 100%;
   }
   #logs {
     background: var(--console-bg); color: var(--console-fg);
@@ -291,13 +287,25 @@
     <div class="panel">
       <h2>Results</h2>
       <div class="results-grid">
-        <div class="result-card" data-panel="scan">
+        <div class="result-card" data-panel="scan_large">
           <h3>Scan result</h3><div class="meta"></div>
           <div class="frame"><img alt="Latest scan with detected molecules"><span class="placeholder">Waiting for the first scan</span></div>
+          <button class="btn-card" id="scanlargeBtn" type="button">Scan large</button>
         </div>
-        <div class="result-card" data-panel="processing">
-          <h3>Processing</h3><div class="meta"></div>
-          <div class="frame"><img alt="Processing result"><span class="placeholder">Waiting for data</span></div>
+        <div class="result-card" data-panel="detect_large">
+          <h3>Detection result</h3><div class="meta"></div>
+          <div class="frame"><img alt="Detection result"><span class="placeholder">Waiting for data</span></div>
+          <button class="btn-card" id="detectlargeBtn" type="button">Detect large</button>
+        </div>
+        <div class="result-card" data-panel="scan_small">
+          <h3>Scan result</h3><div class="meta"></div>
+          <div class="frame"><img alt="Latest scan with detected molecules"><span class="placeholder">Waiting for the first scan</span></div>
+          <button class="btn-card" id="scansmallBtn" type="button">Scan small</button>
+        </div>
+        <div class="result-card" data-panel="detect_small">
+          <h3>Detection result</h3><div class="meta"></div>
+          <div class="frame"><img alt="Detection result"><span class="placeholder">Waiting for data</span></div>
+          <button class="btn-card" id="detectsmallBtn" type="button">Detect small</button>
         </div>
       </div>
     </div>
@@ -329,10 +337,12 @@
   }
 
   // While a task runs, lock every start button so two tasks can't overlap
-  const START_BUTTONS = ["startBtn", "TipStartBtn", "searchmolBtn", "resetRegionBtn", "testVarBtn"];
+  const START_BUTTONS = ["startBtn", "TipStartBtn", "searchmolBtn", "resetRegionBtn", "testVarBtn",
+                         "scanlargeBtn", "detectlargeBtn", "scansmallBtn", "detectsmallBtn"];
   function setRunningState(running) {
     START_BUTTONS.forEach(id => { if ($(id)) $(id).disabled = running; });
     $("stopBtn").disabled = !running;
+    pickers.forEach(p => p.setBusy(running));
   }
 
   function setConnected(connected) {
@@ -403,28 +413,48 @@
   });
 
   /* ---------- Results ---------- */
-  // The backend sends panel = "previous" | "assignment" | "search";
-  // map them onto the two cards on this page.
+  // The backend sends the card name (scan_large, detect_large, scan_small,
+  // detect_small); older panel names are mapped onto those cards.
   const PANEL_MAP = {
-    scan: "scan", previous: "scan", search: "scan",
-    processing: "processing", assignment: "processing",
+    scan: "scan_large", previous: "scan_large",
+    assignment: "detect_large", detection: "detect_large",
+    search: "scan_small",
   };
 
   function showResult(msg) {
-    const panel = PANEL_MAP[msg.panel] || "scan";
+    const panel = PANEL_MAP[msg.panel] || msg.panel || "scan_large";
     const card = document.querySelector(`.result-card[data-panel="${panel}"]`);
     if (!card) { log(`Unknown result panel "${msg.panel}"`, true); return; }
     card.querySelector("img").src = msg.image;
+    CursorCoords.set(card.querySelector("img"), msg.extent);   // nm axes + cursor coordinates (coords.js)
+    if (pickerFor[panel]) {                                     // detection: pick molecules (molpick.js)
+      activePicker = pickerFor[panel];
+      activePicker.setup(msg);
+    }
 
     let meta = msg.meta || "";
     if (msg.step !== undefined) {
-      meta = `Step ${msg.step}` + (msg.total ? ` of ${msg.total}` : "") + (meta ? ` Â· ${meta}` : "");
+      meta = `Step ${msg.step}` + (msg.total ? ` of ${msg.total}` : "") + (meta ? ` · ${meta}` : "");
       if (msg.total) totalSteps = msg.total;
       setProgress(msg.step);
     }
     card.querySelector(".meta").textContent = meta;
     log(`Received ${msg.panel || "scan"} figure` + (meta ? ` (${meta})` : ""));
   }
+
+  /* ---------- Picking molecules / obstacles (molpick.js) ---------- */
+  // One picker per Detection card. The server keeps only the latest detection,
+  // so "Use selection" applies to the card that received the latest detection.
+  const pickerFor = {};
+  ["detect_large", "detect_small"].forEach(panel => {
+    pickerFor[panel] = MolPicker.create({
+      card: document.querySelector(`.result-card[data-panel="${panel}"]`),
+      log,
+      onApply: (label) => startTask("apply_selection", label),
+    });
+  });
+  const pickers = Object.values(pickerFor);
+  let activePicker = pickerFor.detect_large;
 
   /* ---------- Parameters (keys match ScanOneRunner) ---------- */
   function collectParams(task = "scan") {
@@ -438,6 +468,7 @@
       channel: int("channel"), steps: int("steps"),
       // Detection
       mol_min_area: num("mol_min_area"), mol_max_area: num("mol_max_area"),
+      ...activePicker.params(),   // the selection picked on the latest Detection image
     };
 
     if (task === "tipform") {
@@ -478,6 +509,7 @@
         switch (msg.type) {
           case "log":    log(msg.data); break;
           case "result": handlers.onResult ? handlers.onResult(msg) : log("Result received."); break;
+          case "selection": activePicker.onApplied(msg); break;
           case "status": log(msg.message); setRunningState(false); break;
           case "error":  log("ERROR: " + msg.data, true); setRunningState(false); break;
           default:       log(`Unknown message type: ${msg.type}`, true);
@@ -554,6 +586,11 @@
   });
 
   $("clearLogBtn").addEventListener("click", () => { $("logs").innerHTML = ""; });
+
+  $("scanlargeBtn").addEventListener("click", () => startTask("scan_large", "Scan large"));
+  $("detectlargeBtn").addEventListener("click", () => startTask("detect_large", "Detect large"));
+  $("scansmallBtn").addEventListener("click", () => startTask("scan_small", "Scan small"));
+  $("detectsmallBtn").addEventListener("click", () => startTask("detect_small", "Detect small"));
 </script>
 <a class="back-to-top" href="#page-top" aria-label="Back to top">&#8593; Top</a>
 <footer class="site-footer"><p>&copy; AutoOSS Control (Nanonis, STM). All rights reserved.</p></footer>

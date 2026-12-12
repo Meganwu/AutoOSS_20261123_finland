@@ -53,8 +53,8 @@ async def no_stale_pages(request, call_next):
     return response
 
 scan_runner = ScanRunner(None, None)
-move_runner = MoveRunner(None, None)
-diss_runner = DissRunner(None, None)
+move_runner = MoveRunner(None, None, None)
+diss_runner = DissRunner(None, None, None)
 assem_runner = AssemRunner(None, None, None)
 scanone_runner = ScanOneRunner(None, None, None, None)
 

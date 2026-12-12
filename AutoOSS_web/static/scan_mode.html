@@ -24,6 +24,24 @@
   .progress-bar { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; margin-top: 6px; }
   .progress-fill { height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
 
+  /* Metrics box under "Image global properties" (full-width row, like molpick.js's box) */
+  .results-grid:has(> .metrics-panel:not([hidden])) { grid-auto-flow: row dense; }
+  .results-grid > .metrics-panel { grid-column: 1 / -1; margin-top: 0; }
+  .metrics-panel .pick-title .pick-count { color: var(--muted); }
+  .metrics-panel .pick-title .btn-clear { padding: 2px 8px; font-size: 11px; }
+  .metrics-panel.folded .metrics-body { display: none; }
+  .metrics-body {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 0 14px; padding: 6px 10px 8px;
+  }
+  .metrics-group h4 { margin: 6px 0 2px; font-size: 12px; color: #465064; }
+  .metrics-group table { width: 100%; border-collapse: collapse; }
+  .metrics-group td { padding: 2px 0; border-bottom: 1px solid #eef0f4; vertical-align: top; }
+  .metrics-group td.val {
+    text-align: right; white-space: nowrap; padding-left: 8px;
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px;
+  }
+
 </style>
 </head>
 <body>
@@ -97,6 +115,11 @@
         <div class="field"><label for="mol_min_area">Min area <span class="unit">(nm&sup2;)</span></label><input type="number" step="0.1" id="mol_min_area" value="2.0"></div>
         <div class="field"><label for="mol_max_area">Max area <span class="unit">(nm&sup2;)</span></label><input type="number" step="0.1" id="mol_max_area" value="10.0"></div>
       </div>
+      <div class="field"><label for="detect_mode">Detection mode</label>
+        <select id="detect_mode">
+          <option value="large" selected>large (overview scan)</option>
+          <option value="small">small (zoomed-in scan)</option>
+        </select></div>
     </fieldset>
 
     <div class="actions">
@@ -121,12 +144,29 @@
           <div class="frame"><img alt="Latest scan"><span class="placeholder">Waiting for the first scan</span></div>
           <button class="btn-card" id="scanBtn" type="button" title="One scan of the frame currently set in Nanonis">Scan current frame</button>
         </div>
-        <div class="result-card" data-panel="detection">
-          <h3>Detection</h3><div class="meta"></div>
-          <div class="frame"><img alt="Detected molecules"><span class="placeholder">Scan first, then click Detect</span></div>
-          <button class="btn-card" id="detectBtn" type="button">Detect molecules</button>
-          <!-- molpick.js adds the overlay and the molecule / obstacle list here -->
+        <div class="result-card" data-panel="global_prop">
+          <h3>Image global properties</h3><div class="meta"></div>
+          <div class="frame"><img alt="Terraces and streaks on the last scan"><span class="placeholder">Scan first, then click Detect global</span></div>
+          <button class="btn-card" id="detectglobalBtn" type="button"
+                  title="Streaks, terraces, roughness and spots of the last image">Detect global</button>
+        </div>
 
+        <!-- Metrics of the last "Detect global" (filled by showMetrics) -->
+        <div class="pick-box metrics-panel" id="metricsPanel" hidden>
+          <div class="pick-title">
+            <h3>Image global properties</h3>
+            <span class="pick-count" id="metricsCount"></span>
+            <button class="btn-clear" id="metricsCopyBtn" type="button" title="Copy all values as JSON">Copy</button>
+            <button class="btn-clear" id="metricsFoldBtn" type="button" aria-expanded="true">Hide</button>
+          </div>
+          <div class="metrics-body" id="metricsBody"></div>
+        </div>
+
+        <div class="result-card" data-panel="detection">
+          <h3>Molecule detection</h3><div class="meta"></div>
+          <div class="frame"><img alt="Detected molecules"><span class="placeholder">Scan first, then click Detect molecules</span></div>
+          <button class="btn-card" id="detectmolBtn" type="button">Detect molecules</button>
+          <!-- molpick.js adds the overlay and the molecule / obstacle list below this card -->
         </div>
       </div>
     </div>
@@ -156,7 +196,7 @@
   }
 
   function setRunningState(running) {
-    ["startBtn", "scanBtn", "detectBtn"].forEach(id => $(id).disabled = running);
+    ["startBtn", "scanBtn", "detectglobalBtn", "detectmolBtn"].forEach(id => $(id).disabled = running);
     $("stopBtn").disabled = !running;
     picker.setBusy(running);
   }
@@ -172,7 +212,9 @@
   }
 
   /* ---------- Results ---------- */
-  // Backend sends msg.panel = "scan" | "detection"; the repeated scan adds step/total.
+  // Backend sends msg.panel = "scan" | "global_prop" | "detection"; the repeated scan adds step/total.
+  // Every card image can be zoomed (zoom.js, click or ⤢) and saved as PNG / SVG with
+  // nm axes, and shows the cursor's x, y in nm (coords.js, from msg.extent).
   function showResult(msg) {
     const card = document.querySelector(`.result-card[data-panel="${msg.panel}"]`);
     if (!card) { log(`Unknown result panel "${msg.panel}"`, true); return; }
@@ -183,7 +225,87 @@
     if (msg.step !== undefined) setProgress(msg.step, msg.total);
     log(`Received ${msg.panel} figure` + (step ? ` (step ${msg.step} of ${msg.total})` : "") + ".");
     if (msg.panel === "detection") picker.setup(msg);
+    if (msg.panel === "global_prop" && msg.metrics) showMetrics(msg.metrics);
   }
+
+  /* ---------- Global-property metrics box ---------- */
+  // Groups and labels for the keys of img_global_property.analyze(); unknown keys go to "Other".
+  const METRIC_GROUPS = [
+    ["Scan quality (streaks)", {
+      streak_amplitude: "Streak amplitude", streak_fraction: "Streak pixel fraction",
+      streak_row_count: "Streaky scan lines", horizontal_streak_proxy: "Row-to-row variation",
+      vertical_streak_proxy: "Column-to-column variation", high_frequency_std: "High-frequency noise" }],
+    ["Terraces", {
+      terrace_count: "Terraces", terrace_mean_area_px: "Mean terrace area (px)",
+      terrace_largest_fraction: "Largest terrace (fraction)", terrace_roughness: "Roughness on terraces",
+      step_edge_density: "Step-edge pixel fraction" }],
+    ["Roughness and contrast", {
+      Sa_detrended: "Sa (plane removed)", Sq_detrended: "Sq (plane removed)",
+      laplacian_variance: "Laplacian variance", mean_intensity: "Mean intensity",
+      std_intensity: "Intensity std", contrast_p95_minus_p5: "Contrast (p95 − p5)",
+      robust_range_p99_minus_p1: "Range (p99 − p1)", dark_clipped_fraction: "Dark clipped fraction",
+      bright_clipped_fraction: "Bright clipped fraction" }],
+    ["Spots (adsorbates)", {
+      spot_count: "Spots", spot_density_per_10000_px: "Spots per 10 000 px",
+      spot_mean_area_px: "Mean spot area (px)", spot_threshold: "Spot threshold" }],
+    ["Image", { width_px: "Width (px)", height_px: "Height (px)" }],
+  ];
+  let lastMetrics = null;
+
+  const fmtMetric = (v) =>
+    v === null || v === undefined ? "–"
+    : typeof v !== "number" ? String(v)
+    : Number.isInteger(v) ? String(v)
+    : Math.abs(v) >= 1000 ? v.toFixed(0)
+    : Number(v.toPrecision(4)).toString();
+
+  function showMetrics(metrics) {
+    lastMetrics = metrics;
+    const body = $("metricsBody");
+    body.innerHTML = "";
+    const shown = new Set();
+    const addGroup = (title, labels) => {
+      const keys = Object.keys(labels).filter(k => k in metrics);
+      if (!keys.length) return;
+      const group = document.createElement("div");
+      group.className = "metrics-group";
+      const h = document.createElement("h4");
+      h.textContent = title;
+      const table = document.createElement("table");
+      keys.forEach(k => {
+        shown.add(k);
+        const row = table.insertRow();
+        const name = row.insertCell();
+        name.textContent = labels[k];
+        name.title = k;   // the key in the results dict / saved file
+        const val = row.insertCell();
+        val.className = "val";
+        val.textContent = fmtMetric(metrics[k]);
+      });
+      group.append(h, table);
+      body.appendChild(group);
+    };
+    METRIC_GROUPS.forEach(([title, labels]) => addGroup(title, labels));
+    const other = Object.fromEntries(Object.keys(metrics).filter(k => !shown.has(k)).map(k => [k, k]));
+    addGroup("Other", other);
+    $("metricsCount").textContent = `${Object.keys(metrics).length} values`;
+    $("metricsPanel").hidden = false;
+  }
+
+  $("metricsFoldBtn").addEventListener("click", () => {
+    const folded = $("metricsPanel").classList.toggle("folded");
+    $("metricsFoldBtn").textContent = folded ? "Show" : "Hide";
+    $("metricsFoldBtn").setAttribute("aria-expanded", String(!folded));
+  });
+  $("metricsCopyBtn").addEventListener("click", async () => {
+    if (!lastMetrics) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(lastMetrics, null, 2));
+      log("Global properties copied to the clipboard.");
+    } catch (e) {
+      log("Could not copy to the clipboard: " + e, true);
+    }
+  });
 
   /* ---------- Picking molecules / obstacles (molpick.js) ---------- */
   // "Use selection": selected items -> mol_candidates, the rest -> mol_obs;
@@ -204,6 +326,7 @@
       channel: int("channel"), steps: int("steps"),
       restart: $("restart").checked,
       mol_min_area: num("mol_min_area"), mol_max_area: num("mol_max_area"),
+      detect_mode: $("detect_mode").value,
       ...picker.params(),   // the selection picked on the Detection image
       ...ScanSettings.params(),   // preset or keep Nanonis settings (scansettings.js)
     };
@@ -274,7 +397,9 @@
     }
   });
   $("scanBtn").addEventListener("click", () => startTask("scan", "Scan of the current frame"));
-  $("detectBtn").addEventListener("click", () => startTask("detect", "Molecule detection"));
+  $("detectglobalBtn").addEventListener("click", () => startTask("detect_global_prop", "Image global properties"));
+  $("detectmolBtn").addEventListener("click", () => startTask("detect_mol", "Molecule detection"));
+
   function requestStop() {
     voice.cancel();   // drop actions queued by voice ("scan and detect")
     if (conn_scan.send({ action: "stop" })) log("Stop requested. Finishing the current step...");
@@ -315,8 +440,10 @@
       { label: "Start scan", names: ["start scan", "start scanning", "start the scan", "start repeated scan", "repeated scan", "grid scan", "start"], button: "startBtn" },
       { label: "Scan current frame", names: ["scan current frame", "scan the current frame", "scan this frame", "scan once", "single scan", "take a scan",
                  "take an image", "take a picture", "acquire an image", "get an image", "scan"], button: "scanBtn" },
+      { label: "Detect global properties", names: ["detect global properties", "global properties", "detect global",
+                 "image properties", "image quality", "check the image", "analyze", "analyse"], button: "detectglobalBtn" },
       { label: "Detect molecules", names: ["detect molecules", "detect", "detection", "find molecules", "run detection",
-                 "find", "identify", "locate", "analyze", "analyse"], button: "detectBtn" },
+                 "find", "identify", "locate"], button: "detectmolBtn" },
       { label: "Clear log", names: ["clear log", "clear the log", "clear console"], button: "clearLogBtn" },
     ],
   });
