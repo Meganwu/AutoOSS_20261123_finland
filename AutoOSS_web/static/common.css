@@ -108,6 +108,11 @@ body { margin: 0; padding: 20px; background: var(--bg); font-size: 16px; }
 }
 @keyframes voice-pulse { 50% { box-shadow: 0 0 0 5px rgba(118, 111, 237, 0.25); } }
 @media (prefers-reduced-motion: reduce) { .btn-voice.listening { animation: none; } }
+/* "Moi moi" hands-free toggle: accent border when on, a dot while the microphone is live */
+.btn-wake.wake-on { border-color: var(--accent); color: var(--accent); background: #f0effd; }
+.btn-wake.wake-live::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 2px;
+}
 input.voice-set { outline: 2px solid var(--accent); outline-offset: 1px; background: #f0effd; }
 
 /* Shared module layout */

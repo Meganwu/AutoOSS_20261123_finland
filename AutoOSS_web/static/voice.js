@@ -23,6 +23,13 @@
  *   const voice = Voice.attach({ mount, log, fields: [...], toggles: [...], actions: [...] });
  *   voice.cancel();       // e.g. when the Stop button is clicked
  *   voice.taskFailed();   // when the backend reports an error
+ *
+ * Wake word: the "Moi moi" button next to Voice turns on hands-free mode. The page then
+ * listens in the background (Finnish recogniser, cfg.wakeLang) and, on hearing "moi moi",
+ * beeps and listens for one English command, exactly as if Voice had been clicked.
+ * While an action waits for "confirm", it keeps listening for that instead.
+ * The choice is remembered in this browser (localStorage). Override with
+ * cfg.wakeRegex / cfg.wakeLang / cfg.wakeLabel.
  */
 const Voice = (() => {
 
@@ -185,9 +192,11 @@ const Voice = (() => {
     bar.className = "voice-bar";
     bar.innerHTML = `<span class="voice-text" aria-live="polite"></span>
       <button type="button" class="btn-start btn-voice-confirm" hidden>Confirm</button>
-      <button type="button" class="btn-voice" title="Speak a command (Alt+V)">${MIC_SVG}<span>Voice</span></button>`;
+      <button type="button" class="btn-voice" title="Speak a command (Alt+V)">${MIC_SVG}<span>Voice</span></button>
+      <button type="button" class="btn-voice btn-wake" aria-pressed="false"></button>`;
     (cfg.mount || document.body).appendChild(bar);
-    const micBtn = bar.querySelector(".btn-voice");
+    const micBtn = bar.querySelector(".btn-voice:not(.btn-wake)");
+    const wakeBtn = bar.querySelector(".btn-wake");
     const confirmBtn = bar.querySelector(".btn-voice-confirm");
     const textEl = bar.querySelector(".voice-text");
     const showText = (s, interim = false) => { textEl.textContent = s; textEl.title = s; textEl.classList.toggle("interim", interim); };
@@ -372,6 +381,8 @@ const Voice = (() => {
       rec.onend = () => {
         listening = false; micBtn.classList.remove("listening");
         if (textEl.classList.contains("interim")) showText("");
+        // Hands-free: listen again while something waits for "confirm", else go back to the wake word.
+        if (wakeOn) setTimeout(() => (pending ? startCommand() : startWake()), 250);
       };
       rec.onerror = (e) => {
         const why = {
@@ -391,10 +402,101 @@ const Voice = (() => {
       };
     }
 
+    // Only one recogniser can use the microphone: stop the wake listener first.
+    let commandAfterWake = false;
+    function startCommand() {
+      if (!rec || listening) return;
+      if (wakeRunning) { commandAfterWake = true; wakeRec.abort(); return; }
+      try { rec.start(); } catch (err) { /* already starting */ }
+    }
+
     function toggleListening() {
       if (!rec) { log(micBtn.title, true); return; }
       if (listening) rec.stop();
-      else { try { rec.start(); } catch (err) { /* already starting */ } }
+      else startCommand();
+    }
+
+    // --- Wake word ("Moi moi") ---
+    const WAKE_RE = cfg.wakeRegex ||
+      /\b(?:moi|moy|moj|moe|mooi|moikka)\b[\s,.!-]*\b(?:moi|moy|moj|moe|mooi|moikka)\b/i;
+    const WAKE_LABEL = cfg.wakeLabel || "Moi moi";
+    const WAKE_KEY = "autooss.voice.wake";
+    let wakeRec = null, wakeOn = false, wakeRunning = false, wakeError = null;
+
+    wakeBtn.textContent = WAKE_LABEL;
+    wakeBtn.title = `Hands-free: say "${WAKE_LABEL}", wait for the beep, then speak a command. Click to turn on or off.`;
+
+    function beep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.frequency.value = 880; gain.gain.value = 0.08;
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.12);
+        osc.onended = () => ctx.close();
+      } catch (err) { /* no sound: the text still shows */ }
+    }
+
+    function startWake() {
+      if (!wakeOn || listening || wakeRunning || document.hidden) return;
+      try { wakeRec.start(); } catch (err) { /* already starting */ }
+    }
+
+    function setWake(on, quiet = false) {
+      wakeOn = on;
+      wakeBtn.setAttribute("aria-pressed", String(on));
+      wakeBtn.classList.toggle("wake-on", on);
+      try { localStorage.setItem(WAKE_KEY, on ? "1" : "0"); } catch (err) { /* private mode */ }
+      if (on) { wakeError = null; startWake(); if (!quiet) log(`hands-free on: say "${WAKE_LABEL}" before a command.`); }
+      else { if (wakeRunning) wakeRec.abort(); if (!quiet) log("hands-free off."); }
+    }
+
+    if (rec) {
+      wakeRec = new SR();
+      wakeRec.lang = cfg.wakeLang || "fi-FI";   // "moi moi" is Finnish; the command itself is heard in English
+      wakeRec.continuous = true;
+      wakeRec.interimResults = true;            // react while the words are still being spoken
+      wakeRec.maxAlternatives = 3;
+
+      wakeRec.onstart = () => { wakeRunning = true; wakeError = null; wakeBtn.classList.add("wake-live"); };
+      wakeRec.onresult = (e) => {
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          if (Array.from(e.results[i]).some((alt) => WAKE_RE.test(alt.transcript))) {
+            commandAfterWake = true;
+            showText(`${WAKE_LABEL}! Listening...`, true);
+            beep();
+            wakeRec.abort();
+            return;
+          }
+        }
+      };
+      wakeRec.onerror = (e) => {
+        wakeError = e.error;
+        if (["not-allowed", "service-not-allowed", "audio-capture"].includes(e.error)) {
+          setWake(false, true);
+          log(`hands-free turned off: ${e.error === "audio-capture" ? "no microphone found" : "microphone permission was refused"}. ` +
+              `Click "${WAKE_LABEL}" to try again.`, true);
+        }
+      };
+      wakeRec.onend = () => {
+        wakeRunning = false; wakeBtn.classList.remove("wake-live");
+        if (commandAfterWake) {
+          commandAfterWake = false;
+          try { rec.start(); } catch (err) { /* already starting */ }
+          return;
+        }
+        // Chrome ends continuous recognition after a while or on silence: restart (slower after errors).
+        if (wakeOn) setTimeout(startWake, wakeError && wakeError !== "no-speech" ? 3000 : 250);
+      };
+
+      wakeBtn.addEventListener("click", () => setWake(!wakeOn));
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) startWake(); });
+      let saved = null;
+      try { saved = localStorage.getItem(WAKE_KEY); } catch (err) { /* private mode */ }
+      if (saved === "1") setWake(true, true);
+    } else {
+      wakeBtn.disabled = true;
+      wakeBtn.title = micBtn.title;
     }
     micBtn.addEventListener("click", toggleListening);
     document.addEventListener("keydown", (e) => {
