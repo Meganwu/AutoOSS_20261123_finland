@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 from AutoOSS.action_modules.assem_module.path_planning import astar_fast, rrt_star, rrt
 
 from AutoOSS.action_modules.assem_module.assign_utils import *
+from .move_utils import perform_move_action
 
     
 
@@ -54,86 +55,86 @@ def update_mols_category(all_mols_nm, design_mols_nm, dist_threshold=1.0):
 
 
 
-def perform_move_action(nano_control, move_tip_start_x, move_tip_start_y, move_tip_end_x, move_tip_end_y, dy_obs, remaining_mols, targets_done, save_suffix, i):
+# def perform_move_action(nano_control, move_tip_start_x, move_tip_start_y, move_tip_end_x, move_tip_end_y, dy_obs, remaining_mols, targets_done, save_suffix, i):
 
 
-    start=[move_tip_start_x, move_tip_start_y]
-    goal=[move_tip_end_x, move_tip_end_y]
+#     start=[move_tip_start_x, move_tip_start_y]
+#     goal=[move_tip_end_x, move_tip_end_y]
     
     
     
-    rrt_path=rrt(start,
-                goal,
-                dy_obs,
-                step_size=5,
-                max_iter=3000)
+#     rrt_path=rrt(start,
+#                 goal,
+#                 dy_obs,
+#                 step_size=5,
+#                 max_iter=3000)
     
-    rrt_path= rrt_path.tolist()+[goal]
-    rrt_path=np.array(rrt_path)
+#     rrt_path= rrt_path.tolist()+[goal]
+#     rrt_path=np.array(rrt_path)
     
 
     
     
-    plt.scatter(rrt_path[:,0], rrt_path[:,1], s=10)
-    plt.plot(rrt_path[:,0], rrt_path[:,1], linewidth=1, label='RRT Path')
+#     plt.scatter(rrt_path[:,0], rrt_path[:,1], s=10)
+#     plt.plot(rrt_path[:,0], rrt_path[:,1], linewidth=1, label='RRT Path')
 
 
-    plt.scatter(start[0], start[1], color='green', s=200,label='Start')
-    plt.scatter(goal[0], goal[1], color='red', s=200, label='Goal')
+#     plt.scatter(start[0], start[1], color='green', s=200,label='Start')
+#     plt.scatter(goal[0], goal[1], color='red', s=200, label='Goal')
     
-    if len(remaining_mols) >0:
+#     if len(remaining_mols) >0:
     
-        plt.scatter(np.array(remaining_mols)[:,0], np.array(remaining_mols)[:,1], c='blue')
+#         plt.scatter(np.array(remaining_mols)[:,0], np.array(remaining_mols)[:,1], c='blue')
         
 
     
-    if len(targets_done) >0:
+#     if len(targets_done) >0:
 
-        plt.scatter(np.array(targets_done)[:,0], np.array(targets_done)[:,1], c='red')
+#         plt.scatter(np.array(targets_done)[:,0], np.array(targets_done)[:,1], c='red')
 
     
-    plt.savefig(f'move_path_{save_suffix}_{i}.png')
+#     plt.savefig(f'move_path_{save_suffix}_{i}.png')
     
-    plt.show()
+#     plt.show()
     
     
     
-    move_tip_start_x, move_tip_start_y = rrt_path[0][0], rrt_path[0][1]
-    move_current= 7   # in nA
-    move_speed= 4   # in nm/s
-    drop_current= 0.01  # in nA
-    scan_current= 0.02  # in nA
-    nano_control.ZController.OnOffSet(True)
-    nano_control.ZController.SetpntSet(scan_current*1e-9)
-    nano_control.FolMe.SpeedSet(move_speed*1e-9, False)
-    nano_control.FolMe.XYPosSet(move_tip_start_x*1e-9, move_tip_start_y*1e-9, Wait_end_of_move=True)
+#     move_tip_start_x, move_tip_start_y = rrt_path[0][0], rrt_path[0][1]
+#     move_current= 7   # in nA
+#     move_speed= 4   # in nm/s
+#     drop_current= 0.01  # in nA
+#     scan_current= 0.02  # in nA
+#     nano_control.ZController.OnOffSet(True)
+#     nano_control.ZController.SetpntSet(scan_current*1e-9)
+#     nano_control.FolMe.SpeedSet(move_speed*1e-9, False)
+#     nano_control.FolMe.XYPosSet(move_tip_start_x*1e-9, move_tip_start_y*1e-9, Wait_end_of_move=True)
     
-    nano_control.ZController.SetpntSet(move_current*1e-9)
+#     nano_control.ZController.SetpntSet(move_current*1e-9)
 
-    nano_control.FolMe.SpeedSet(move_speed*1e-9, True)
+#     nano_control.FolMe.SpeedSet(move_speed*1e-9, True)
 
-    time.sleep(0.5)    
+#     time.sleep(0.5)    
     
-    for move_step_id, move_point in enumerate(rrt_path[1:]):
+#     for move_step_id, move_point in enumerate(rrt_path[1:]):
         
-        move_tip_end_x, move_tip_end_y = rrt_path[move_step_id + 1][0], rrt_path[move_step_id + 1][1]
+#         move_tip_end_x, move_tip_end_y = rrt_path[move_step_id + 1][0], rrt_path[move_step_id + 1][1]
     
 
 
 
-        nano_control.FolMe.XYPosSet(move_tip_end_x*1e-9, move_tip_end_y*1e-9, Wait_end_of_move=True)
+#         nano_control.FolMe.XYPosSet(move_tip_end_x*1e-9, move_tip_end_y*1e-9, Wait_end_of_move=True)
 
 
 
-        channel_indexes, data = nano_control.TipRec.DataGet()
+#         channel_indexes, data = nano_control.TipRec.DataGet()
         
     
 
-    nano_control.ZController.SetpntSet(drop_current*1e-9)
-    time.sleep(1)
+#     nano_control.ZController.SetpntSet(drop_current*1e-9)
+#     time.sleep(1)
 
-    nano_control.ZController.SetpntSet(scan_current*1e-9)
-    nano_control.FolMe.SpeedSet(move_speed*1e-9, False)
+#     nano_control.ZController.SetpntSet(scan_current*1e-9)
+#     nano_control.FolMe.SpeedSet(move_speed*1e-9, False)
     
     
     

@@ -254,7 +254,7 @@ class ScanModule(nanonisController):
         '''detect image global properties from scanning image'''
         img = self.get_scan_img(channel=channel, direction=direction)
         img = numpy_f4_to_grayscale(img)
-        img_global_prop=img_global_property(img, scan_mid_x= self.Scan_center_x, scan_mid_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
+        img_global_prop=img_global_property(img, scan_center_x= self.Scan_center_x, scan_center_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
         metrics=img_global_prop.analyze(min_area=10, max_area=1000, streak_rows=5, min_terrace_area=500)
         if plot_img:
             plt.show()
@@ -266,7 +266,7 @@ class ScanModule(nanonisController):
         '''dectect molecule based on size or distance in a scanning image'''
         img_large = self.get_scan_img(channel=channel, direction=direction)
         img_large = numpy_f4_to_grayscale(img_large)
-        img_large_prop=mol_property(img_large, scan_mid_x= self.Scan_center_x, scan_mid_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
+        img_large_prop=mol_property(img_large, scan_center_x= self.Scan_center_x, scan_center_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
         # img_prop.detect_contours()
         img_large_prop.center_points_from_contour(mol_area_limit=mol_area_limit, mol_circularity_limit=[0.001, 1.6], mode=mode, gradient=gradient)
         
@@ -293,7 +293,7 @@ class ScanModule(nanonisController):
         '''dectect molecule based on size or distance in a scanning image'''
         img_large = self.get_scan_img(channel=channel, direction=direction)
         img_large = numpy_f4_to_grayscale(img_large)
-        img_large_prop=mol_property(img_large, scan_mid_x= self.Scan_center_x, scan_mid_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
+        img_large_prop=mol_property(img_large, scan_center_x= self.Scan_center_x, scan_center_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
         # img_prop.detect_contours()
         img_large_prop.detect_blobs_large_img(mol_area_limit=mol_area_limit, filter_by_color=filter_by_color)
         

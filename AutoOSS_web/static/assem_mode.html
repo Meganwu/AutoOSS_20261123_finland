@@ -6,6 +6,7 @@
 <script src="molpick.js?v=11"></script>
 <script src="zoom.js?v=5" defer></script>
 <script src="coords.js?v=4"></script>
+<script src="voice.js?v=3"></script>
 <script src="scansettings.js?v=1" defer></script>
 <script src="defaults.js" data-init="init/assemble/init.dat" defer></script>
 <meta charset="UTF-8">
@@ -154,7 +155,10 @@
 
 <header>
   <h1>Nanonis Automatic Assemble Control</h1>
-  <div class="status" id="connStatus"><span class="status-dot"></span><span id="connText">Disconnected</span></div>
+  <div class="header-right">
+    <div id="voiceMount"></div>
+    <div class="status" id="connStatus"><span class="status-dot"></span><span id="connText">Disconnected</span></div>
+  </div>
 </header>
 
 <main class="layout">
@@ -355,7 +359,9 @@
   }
 
   function setRunningState(running) {
-    ["startBtn", "scanBtn", "detectBtn", "goalUploadBtn", "goalPasteBtn"].forEach(id => $(id).disabled = running);
+    // All task buttons lock while a task runs (voice commands also wait on this to chain steps).
+    ["startBtn", "scanBtn", "detectBtn", "assignBtn", "planpathBtn", "assemBtn", "scannextBtn", "scanfinalBtn",
+     "goalUploadBtn", "goalPasteBtn"].forEach(id => $(id).disabled = running);
     $("stopBtn").disabled = !running;
     picker.setBusy(running);
   }
@@ -481,7 +487,7 @@
           case "log":    log(msg.data); break;
           case "result": handlers.onResult ? handlers.onResult(msg) : log("Result received."); break;
           case "status": log(msg.message); setRunningState(false); break;
-          case "error":  log("ERROR: " + msg.data, true); setRunningState(false); break;
+          case "error":  log("ERROR: " + msg.data, true); setRunningState(false); voice.taskFailed(); break;
           case "selection": handlers.onSelection && handlers.onSelection(msg); break;
           default:       log(`Unknown message type: ${msg.type}`, true);
         }
@@ -507,9 +513,11 @@
   $("startBtn").addEventListener("click", () => {
     if (conn_assem.send({ action: "start", params: collectParams() })) setRunningState(true);
   });
-  $("stopBtn").addEventListener("click", () => {
+  function requestStop() {
+    voice.cancel();   // drop actions queued by voice ("scan then detect then assign")
     if (conn_assem.send({ action: "stop" })) log("Stop requested. Finishing the current step...");
-  });
+  }
+  $("stopBtn").addEventListener("click", requestStop);
   $("scanBtn").addEventListener("click", () => {
     if (conn_assem.send({ action: "start", params: collectParams("scan") })) {
       setRunningState(true); log("Scan requested...");
@@ -582,6 +590,69 @@
     r.addEventListener("change", updateModeParams));
 
   updateModeParams();
+
+  /* ---------- Voice commands (voice.js) ---------- */
+  // Say e.g. "scan then detect then assign then plan path", "width 200 and scan",
+  // "constant current and bias 100 and setpoint 15", "planner RRT star", "assemble" (asks for confirm), "stop".
+  // Out-of-range numbers are refused; lengths accept nm (default), micrometers or angstroms.
+  const LEN = { unit: "nm" };
+
+  function setMoveMode(mode) {
+    const r = document.querySelector(`input[name="move_mode"][value="${mode}"]`);
+    r.checked = true;
+    r.dispatchEvent(new Event("change", { bubbles: true }));   // shows the matching bias fields
+  }
+  function setPlanner(value) {
+    $("trajectory_mode").value = value;
+    $("trajectory_mode").dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  const PLANNERS = {
+    RRT: ["rrt", "r r t"], RRTstar: ["rrt star", "r r t star"], RL: ["rl", "r l", "reinforcement learning"], Custom: ["custom"],
+  };
+  const plannerActions = Object.entries(PLANNERS).map(([value, words]) => ({
+    label: `Trajectory planner: ${$("trajectory_mode").querySelector(`option[value="${value}"]`).textContent}`,
+    names: words.flatMap(w => [`planner ${w}`, `use ${w}`, `trajectory ${w}`, `${w} planner`]),
+    run: () => setPlanner(value),
+  }));
+
+  const voice = Voice.attach({
+    mount: $("voiceMount"),
+    log,
+    ignore: ["image", "images", "picture", "frame", "molecule", "molecules"],
+    fields: [
+      { label: "Frame size", names: ["frame size", "scan size", "size", "width and height"], ids: ["scan_w", "scan_h"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Width",  names: ["frame width", "scan width", "width"],   ids: ["scan_w"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Height", names: ["frame height", "scan height", "height"], ids: ["scan_h"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Center X", names: ["center x", "centre x", "x center", "x centre", "center ex"], ids: ["scan_center_x"], ...LEN, min: -5000, max: 5000 },
+      { label: "Center Y", names: ["center y", "centre y", "y center", "y centre", "center why"], ids: ["scan_center_y"], ...LEN, min: -5000, max: 5000 },
+      { label: "Channel", names: ["channel"], ids: ["channel"], integer: true, min: 0, max: 255 },
+      { label: "Total steps", names: ["total steps", "number of steps", "step count", "steps"], ids: ["steps"], integer: true, min: 1, max: 10000 },
+      { label: "Min area", names: ["min area", "minimum area", "minimal area"], ids: ["mol_min_area"], min: 0, max: 1000 },
+      { label: "Max area", names: ["max area", "maximum area", "maximal area"], ids: ["mol_max_area"], min: 0, max: 1000 },
+      // "bias" sets the bias of the move mode currently selected
+      { label: "Bias", names: ["bias", "voltage"], unit: "mV", min: -10000, max: 10000,
+        get ids() { return [radio("move_mode") === "constant_current" ? "cc_bias" : "ch_bias"]; } },
+      { label: "Setpoint", names: ["setpoint", "set point", "current"], ids: ["cc_setpoint"], unit: "pA", min: 0, max: 100000 },
+      { label: "Z offset", names: ["z offset", "zed offset", "zee offset", "offset"], ids: ["ch_z_offset"], unit: "pm", min: -2000, max: 2000 },
+    ],
+    actions: [
+      { label: "Stop", names: ["stop", "stop assembly", "stop assembling", "abort", "halt"], immediate: true, run: requestStop },
+      { label: "Move mode: constant height", names: ["constant height", "height mode", "constant height mode"], run: () => setMoveMode("constant_height") },
+      { label: "Move mode: constant current", names: ["constant current", "current mode", "constant current mode"], run: () => setMoveMode("constant_current") },
+      ...plannerActions,
+      { label: "Use pasted coordinates", names: ["use pasted coordinates", "use coordinates", "load coordinates", "load goal", "use goal"], button: "goalPasteBtn" },
+      { label: "Scan", names: ["scan initial image", "initial scan", "scan", "take a scan", "take an image"], button: "scanBtn" },
+      { label: "Detect", names: ["detect", "detection", "find molecules", "run detection", "detect molecules"], button: "detectBtn" },
+      { label: "Assignment", names: ["assignment", "assign", "assign molecules", "match molecules"], button: "assignBtn" },
+      { label: "Plan path", names: ["plan path", "plan paths", "plan the path", "path planning", "plan"], button: "planpathBtn" },
+      { label: "Assembly", names: ["assembly", "assemble", "move molecules", "run assembly"], button: "assemBtn", confirm: true },
+      { label: "Scan image after assembly", names: ["scan next", "next scan", "next image", "scan after assembly", "scan image after assembly"], button: "scannextBtn" },
+      { label: "Scan final image", names: ["scan final", "final scan", "final image", "scan final image"], button: "scanfinalBtn" },
+      { label: "Start assembly", names: ["start assembly", "start assembling", "start the assembly", "full assembly", "start"],
+        button: "startBtn", confirm: true },
+      { label: "Clear log", names: ["clear log", "clear the log", "clear console"], button: "clearLogBtn" },
+    ],
+  });
 </script>
 <a class="back-to-top" href="#page-top" aria-label="Back to top">&#8593; Top</a>
 <footer class="site-footer"><p>&copy; AutoOSS Control (Nanonis, STM). All rights reserved.</p></footer>

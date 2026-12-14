@@ -6,6 +6,7 @@
 <script src="molpick.js?v=11"></script>
 <script src="zoom.js?v=5" defer></script>
 <script src="coords.js?v=4"></script>
+<script src="voice.js?v=3"></script>
 <script src="defaults.js" data-init="init/scanone/init.dat" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -39,7 +40,7 @@
   }
   header h1 { font-size: 20px; margin: 0; }
   header a { color: var(--accent); font-size: 13px; text-decoration: none; margin-right: 16px; }
-  .header-right { display: flex; align-items: center; }
+  .header-right { display: flex; align-items: center; gap: 16px; }
   .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
   .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
   .status.connected .status-dot { background: var(--ok); }
@@ -175,6 +176,7 @@
   <h1>Nanonis Automatic Scanning</h1>
   <div class="header-right">
     <!-- <a href="main_dashboard.html">All modules</a> -->
+    <div id="voiceMount"></div>
     <div class="status" id="connStatus"><span class="status-dot"></span><span id="connText">Disconnected</span></div>
   </div>
 </header>
@@ -511,7 +513,7 @@
           case "result": handlers.onResult ? handlers.onResult(msg) : log("Result received."); break;
           case "selection": activePicker.onApplied(msg); break;
           case "status": log(msg.message); setRunningState(false); break;
-          case "error":  log("ERROR: " + msg.data, true); setRunningState(false); break;
+          case "error":  log("ERROR: " + msg.data, true); setRunningState(false); voice.taskFailed(); break;
           default:       log(`Unknown message type: ${msg.type}`, true);
         }
       };
@@ -556,10 +558,11 @@
     startTask("scan", "Scan");
   });
 
-  $("stopBtn").addEventListener("click", () => {
-    conn_scanone.send({ action: "stop" });
-    log("Stop requested...");
-  });
+  function requestStop() {
+    voice.cancel();   // drop actions queued by voice ("scan large and detect large")
+    if (conn_scanone.send({ action: "stop" })) log("Stop requested...");
+  }
+  $("stopBtn").addEventListener("click", requestStop);
 
   $("TipStartBtn").addEventListener("click", () => startTask("tipform", "Tip form"));
 
@@ -591,6 +594,70 @@
   $("detectlargeBtn").addEventListener("click", () => startTask("detect_large", "Detect large"));
   $("scansmallBtn").addEventListener("click", () => startTask("scan_small", "Scan small"));
   $("detectsmallBtn").addEventListener("click", () => startTask("detect_small", "Detect small"));
+
+  /* ---------- Voice commands (voice.js) ---------- */
+  // Say e.g. "width 200 and height 200 then scan large", "detect small", "search 3 molecules",
+  // "test bias", "tip form" (asks for confirm), "stop". Out-of-range numbers are refused;
+  // lengths accept nm (default), micrometers or angstroms.
+  const LEN = { unit: "nm" };
+
+  // "test speed": pick the variable in "Test one variable" (values are typed in the box).
+  const VARIABLE_WORDS = {
+    Scan_speed: ["speed", "scan speed"], Scan_bias: ["bias", "scan bias", "voltage"],
+    Scan_current: ["current", "scan current", "setpoint"], Scan_height: ["height variable", "scan height"],
+    Scan_proportional_gain: ["proportional gain", "gain", "p gain"], Scan_time_constant: ["time constant"],
+  };
+  const variableActions = Object.entries(VARIABLE_WORDS).map(([name, words]) => ({
+    label: `Variable to test: ${name}`,
+    names: words.flatMap(w => [`test ${w}`, `variable ${w}`, `select ${w}`]),
+    run: () => {
+      if (varSelect.disabled) return false;
+      varSelect.value = name;
+      showVariable();
+      return true;
+    },
+  }));
+
+  const voice = Voice.attach({
+    mount: $("voiceMount"),
+    log,
+    ignore: ["image", "images", "picture", "frame", "result"],
+    fields: [
+      { label: "Frame size", names: ["frame size", "scan size", "size", "width and height"], ids: ["scan_w", "scan_h"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Width",  names: ["frame width", "scan width", "width"],   ids: ["scan_w"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Height", names: ["frame height", "scan height", "height"], ids: ["scan_h"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Center X", names: ["center x", "centre x", "x center", "x centre", "center ex"], ids: ["scan_center_x"], ...LEN, min: -5000, max: 5000 },
+      { label: "Center Y", names: ["center y", "centre y", "y center", "y centre", "center why"], ids: ["scan_center_y"], ...LEN, min: -5000, max: 5000 },
+      { label: "Bounds (±)", names: ["bounds", "bound", "range"],
+        ids: ["bound_x_min", "bound_x_max", "bound_y_min", "bound_y_max"], values: (v) => [-v, v, -v, v], ...LEN, min: 1, max: 5000 },
+      { label: "X min", names: ["x min", "x minimum", "minimum x", "min x", "ex min", "xmin"], ids: ["bound_x_min"], ...LEN, min: -5000, max: 5000 },
+      { label: "X max", names: ["x max", "x maximum", "maximum x", "max x", "ex max", "xmax"], ids: ["bound_x_max"], ...LEN, min: -5000, max: 5000 },
+      { label: "Y min", names: ["y min", "y minimum", "minimum y", "min y", "why min", "ymin"], ids: ["bound_y_min"], ...LEN, min: -5000, max: 5000 },
+      { label: "Y max", names: ["y max", "y maximum", "maximum y", "max y", "why max", "ymax"], ids: ["bound_y_max"], ...LEN, min: -5000, max: 5000 },
+      { label: "Channel", names: ["channel"], ids: ["channel"], integer: true, min: 0, max: 255 },
+      { label: "Total steps", names: ["total steps", "number of steps", "step count", "steps"], ids: ["steps"], integer: true, min: 1, max: 10000 },
+      { label: "Tip form radius", names: ["tip form radius", "tip radius", "radius"], ids: ["tip_form_radius"], ...LEN, min: 0.1, max: 1000 },
+      { label: "Tip form number", names: ["tip form number", "number of tip forms", "tip forms", "tip form count"], ids: ["tip_form_number"], integer: true, min: 1, max: 100 },
+      { label: "Min area", names: ["min area", "minimum area", "minimal area"], ids: ["mol_min_area"], min: 0, max: 1000 },
+      { label: "Max area", names: ["max area", "maximum area", "maximal area"], ids: ["mol_max_area"], min: 0, max: 1000 },
+      { label: "Number of molecules", names: ["number of molecules", "molecules", "molecule number"], ids: ["mol_number"], integer: true, min: 1, max: 1000 },
+    ],
+    actions: [
+      { label: "Stop", names: ["stop", "stop scan", "stop scanning", "abort", "halt"], immediate: true, run: requestStop },
+      { label: "Start scan sequence", names: ["start scan sequence", "scan sequence", "start scan", "start scanning", "start"], button: "startBtn" },
+      { label: "Scan large", names: ["scan large", "large scan", "big scan", "overview scan", "scan overview"], button: "scanlargeBtn" },
+      { label: "Detect large", names: ["detect large", "large detection", "detect on large", "detect overview"], button: "detectlargeBtn" },
+      { label: "Scan small", names: ["scan small", "small scan", "zoom scan", "zoomed scan", "zoom in"], button: "scansmallBtn" },
+      { label: "Detect small", names: ["detect small", "small detection", "detect on small", "detect zoom"], button: "detectsmallBtn" },
+      { label: "Start search", names: ["start search", "search molecules", "search for molecules", "search", "find molecules"], button: "searchmolBtn" },
+      { label: "Reset region", names: ["reset region", "reset the region", "reset regions", "start from the first region"], button: "resetRegionBtn" },
+      { label: "Start tip form", names: ["start tip form", "tip form", "form tip", "form the tip", "tip forming", "shape the tip"],
+        button: "TipStartBtn", confirm: true },
+      { label: "Test variable", names: ["test variable", "run test", "start test", "test the variable"], button: "testVarBtn" },
+      ...variableActions,
+      { label: "Clear log", names: ["clear log", "clear the log", "clear console"], button: "clearLogBtn" },
+    ],
+  });
 </script>
 <a class="back-to-top" href="#page-top" aria-label="Back to top">&#8593; Top</a>
 <footer class="site-footer"><p>&copy; AutoOSS Control (Nanonis, STM). All rights reserved.</p></footer>

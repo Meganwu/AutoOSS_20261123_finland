@@ -8,6 +8,7 @@
 <script src="molpick.js?v=11"></script>
 <script src="zoom.js?v=5" defer></script>
 <script src="coords.js?v=4"></script>
+<script src="voice.js?v=3"></script>
 <script src="scansettings.js?v=1" defer></script>
 <script src="defaults.js" data-init="init/diss/init.dat" defer></script>
 <title>AutoOSS | Dissociate</title>
@@ -35,7 +36,7 @@
 <header class="module-header">
   <h1>Dissociate</h1>
   <div class="header-right">
-    <a href="main.html">All modules</a>
+    <div id="voiceMount"></div>
     <div class="status" id="connStatus"><span class="status-dot"></span><span id="connText">Disconnected</span></div>
   </div>
 </header>
@@ -333,7 +334,7 @@
             case "log":    log(msg.data); break;
             case "result": handlers.onResult ? handlers.onResult(msg) : log("Result received."); break;
             case "status": log(msg.message); setRunningState(false); break;
-            case "error":  log("ERROR: " + msg.data, true); setRunningState(false); break;
+            case "error":  log("ERROR: " + msg.data, true); setRunningState(false); voice.taskFailed(); break;
             case "selection": handlers.onSelection && handlers.onSelection(msg); break;
             default:       log(`Unknown message type: ${msg.type}`, true);
         }
@@ -367,14 +368,69 @@
     $("scanBtn").addEventListener("click", () => startTask("scan", "Scan before dissociation"));
     $("detectBtn").addEventListener("click", () => startTask("detect", "Molecule detection"));
     $("scannextBtn").addEventListener("click", () => startTask("scannext", "Scan after dissociation"));
-    $("stopBtn").addEventListener("click", () => {
+    function requestStop() {
+        voice.cancel();   // drop actions queued by voice ("scan then detect then dissociate")
         if (conn_diss.send({ action: "stop" })) log("Stop requested. Finishing the current step...");
-    });
+    }
+    $("stopBtn").addEventListener("click", requestStop);
     $("clearLogBtn").addEventListener("click", () => { $("logs").innerHTML = ""; });
     document.querySelectorAll('input[name="diss_mode"]').forEach(r =>
         r.addEventListener("change", updateModeParams));
     updateModeParams();
 
+  /* ---------- Voice commands (voice.js) ---------- */
+  // Say e.g. "width 200 and scan then detect", "diss bias 3 and dissociate" (asks for confirm), "constant height and z offset 20", "stop".
+  // Out-of-range numbers are refused; lengths accept nm (default), micrometers or angstroms.
+  const LEN = { unit: "nm" };
+  const getMode = () => getDissMode();
+  function setMode(mode) {
+    const r = document.querySelector(`input[name="diss_mode"][value="${mode}"]`);
+    r.checked = true;
+    r.dispatchEvent(new Event("change", { bubbles: true }));   // shows the matching bias fields
+  }
+
+  const voice = Voice.attach({
+    mount: $("voiceMount"),
+    log,
+    ignore: ["image", "images", "picture", "frame"],
+    fields: [
+      { label: "Frame size", names: ["frame size", "scan size", "size", "width and height"], ids: ["scan_w", "scan_h"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Width",  names: ["frame width", "scan width", "width"],   ids: ["scan_w"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Height", names: ["frame height", "scan height", "height"], ids: ["scan_h"], ...LEN, min: 0.01, max: 2000 },
+      { label: "Center X", names: ["center x", "centre x", "x center", "x centre", "center ex"], ids: ["scan_center_x"], ...LEN, min: -5000, max: 5000 },
+      { label: "Center Y", names: ["center y", "centre y", "y center", "y centre", "center why"], ids: ["scan_center_y"], ...LEN, min: -5000, max: 5000 },
+      { label: "Channel", names: ["channel"], ids: ["channel"], integer: true, min: 0, max: 255 },
+      { label: "Total steps", names: ["total steps", "number of steps", "step count", "steps"], ids: ["steps"], integer: true, min: 1, max: 10000 },
+      { label: "Min area", names: ["min area", "minimum area", "minimal area"], ids: ["mol_min_area"], min: 0, max: 1000 },
+      { label: "Max area", names: ["max area", "maximum area", "maximal area"], ids: ["mol_max_area"], min: 0, max: 1000 },
+      // "bias" sets the feedback bias of the mode currently selected
+      { label: "Bias", names: ["bias", "voltage"], unit: "mV", min: -10000, max: 10000,
+        get ids() { return [getMode() === "constant_current" ? "cc_bias" : "ch_bias"]; } },
+      { label: "Setpoint", names: ["setpoint", "set point"], ids: ["cc_setpoint"], unit: "pA", min: 0, max: 100000 },
+      { label: "Z offset", names: ["z offset", "zed offset", "zee offset", "offset"], ids: ["ch_z_offset"], unit: "pm", min: -2000, max: 2000 },
+      { label: "Molecule X", names: ["molecule x", "mol pos x", "molecule position x", "mol x"], ids: ["mol_pos_x"], ...LEN, min: -5000, max: 5000 },
+      { label: "Molecule Y", names: ["molecule y", "mol pos y", "molecule position y", "mol y"], ids: ["mol_pos_y"], ...LEN, min: -5000, max: 5000 },
+      { label: "Reference point X", names: ["reference point x", "ref point x", "reference x"], ids: ["Diss_ref_point_x"], min: -5000, max: 5000 },
+      { label: "Reference point Y", names: ["reference point y", "ref point y", "reference y"], ids: ["Diss_ref_point_y"], min: -5000, max: 5000 },
+      { label: "Reference distance X", names: ["reference distance x", "ref dist x", "ref distance x", "distance x"], ids: ["Diss_ref_dist_x"], min: -5000, max: 5000 },
+      { label: "Reference distance Y", names: ["reference distance y", "ref dist y", "ref distance y", "distance y"], ids: ["Diss_ref_dist_y"], min: -5000, max: 5000 },
+      { label: "Tip X", names: ["tip x", "tip position x", "diss tip x", "tip ex"], ids: ["Diss_tip_x"], min: -5000, max: 5000 },
+      { label: "Tip Y", names: ["tip y", "tip position y", "diss tip y", "tip why"], ids: ["Diss_tip_y"], min: -5000, max: 5000 },
+      { label: "Dissociation bias", names: ["diss bias", "dissociation bias", "dissociate bias", "pulse bias"], ids: ["Diss_bias"], unit: "V", min: -10000, max: 10000 },
+      { label: "Dissociation current", names: ["diss current", "dissociation current", "dissociate current", "pulse current"], ids: ["Diss_current"], unit: "nA", min: 0, max: 100000 },
+    ],
+    actions: [
+      { label: "Stop", names: ["stop", "abort", "halt"], immediate: true, run: requestStop },
+      { label: "Mode: constant height", names: ["constant height", "height mode", "constant height mode"], run: () => setMode("constant_height") },
+      { label: "Mode: constant current", names: ["constant current", "current mode", "constant current mode"], run: () => setMode("constant_current") },
+      { label: "Scan", names: ["scan initial image", "initial scan", "scan", "take a scan", "take an image"], button: "scanBtn" },
+      { label: "Detect", names: ["detect", "detection", "find molecules", "run detection", "detect molecules"], button: "detectBtn" },
+      { label: "Dissociate", names: ["dissociate", "dissociation", "dissociate molecule", "run dissociation", "pulse"], button: "dissBtn", confirm: true },
+      { label: "Scan image after dissociation", names: ["scan next", "next scan", "next image", "scan after dissociation", "scan image after dissociation"], button: "scannextBtn" },
+      { label: "Start diss sequence", names: ["start diss sequence", "diss sequence", "start dissociation", "start dissociating", "start"], button: "startBtn", confirm: true },
+      { label: "Clear log", names: ["clear log", "clear the log", "clear console"], button: "clearLogBtn" },
+    ],
+  });
 </script>
 <a class="back-to-top" href="#page-top" aria-label="Back to top">&#8593; Top</a>
 <footer class="site-footer"><p>&copy; AutoOSS Control (Nanonis, STM). All rights reserved.</p></footer>

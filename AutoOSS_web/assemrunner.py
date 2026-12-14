@@ -9,7 +9,7 @@ from .runner_common import BaseRunner
 from AutoOSS.action_modules.scan_utils import *
 
 from test_param import *
-# from AutoOSS.action_modules.assem_module.move_utils import perform_move_action
+from AutoOSS.action_modules.assem_module.move_utils import perform_move_action
 
 
 from .app_config import main_nanonis_directory   # main_nanonis_directory(): the folder Nanonis writes to
@@ -112,7 +112,7 @@ class AssemRunner(BaseRunner):
         plt.close("all")
         self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
 
-        all_mols_nm = self.mol_candidates
+        all_mols_nm = np.array(self.mol_candidates)
         design_mols_nm = self.goal_coords + np.array([self.scan_action.Scan_center_x, self.scan_action.Scan_center_y])  # shift goal to scan center
 
         self.remaining_mols, self.remaining_targets, self.targets_done, self.atoms_assigned_order, self.design_assigned_order, self.static_obs = update_mols_category(all_mols_nm, design_mols_nm, dist_threshold=0.5)

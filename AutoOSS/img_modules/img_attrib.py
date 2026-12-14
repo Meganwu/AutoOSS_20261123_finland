@@ -10,7 +10,7 @@ from scipy.spatial.distance import cdist
 
 class mol_property:
 
-    def __init__(self, img, scan_mid_x=0, scan_mid_y=0, scan_size_w=None, scan_size_h=None, scan_angle=0) -> None:
+    def __init__(self, img, scan_center_x=0, scan_center_y=0, scan_size_w=None, scan_size_h=None, scan_angle=0) -> None:
         '''Img format: img=cv2.imread(img_path); img = cv2.cvtColor(img_large, cv2.COLOR_BGR2GRAY)'''
 
         if scan_size_w is None:
@@ -22,13 +22,13 @@ class mol_property:
         self.scan_pixels_y = img.shape[1]
 
 
-        self.scan_mid_x = scan_mid_x
-        self.scan_mid_y = scan_mid_y
+        self.scan_center_x = scan_center_x
+        self.scan_center_y = scan_center_y
         self.scan_size_w = scan_size_w
         self.scan_size_h= scan_size_h
         self.scan_unit_x = self.scan_size_w/self.scan_pixels_x
         self.scan_unit_y = self.scan_size_h/self.scan_pixels_y
-        self.scan_bound=[self.scan_mid_x-self.scan_size_w/2, self.scan_mid_x+self.scan_size_w/2, self.scan_mid_y-self.scan_size_h/2, self.scan_mid_y+self.scan_size_h/2]
+        self.scan_bound=[self.scan_center_x-self.scan_size_w/2, self.scan_center_x+self.scan_size_w/2, self.scan_center_y-self.scan_size_h/2, self.scan_center_y+self.scan_size_h/2]
         self.img = img
 
 
@@ -377,7 +377,7 @@ class mol_property:
 
     #     if len(keypoints_dark)>0:
     #         print(f"Dark blobs detected: {len(keypoints_dark)}")
-    #         self.dark_points_nm=[[kp.pt[0]*self.scan_unit_x+self.scan_mid_x-self.scan_len_x/2, -kp.pt[1]*self.scan_unit_x+self.scan_mid_y] for kp in keypoints_dark]
+    #         self.dark_points_nm=[[kp.pt[0]*self.scan_unit_x+self.scan_center_x-self.scan_len_x/2, -kp.pt[1]*self.scan_unit_x+self.scan_center_y] for kp in keypoints_dark]
     #         self.dark_blobs_area=[np.pi * (kp.size/2)**2 * self.scan_unit_x**2 for kp in keypoints_dark]
     #         self.dark_blobs_area_selected=[area for area in self.dark_blobs_area if area>mol_area_limit[0] and area<mol_area_limit[1]]
     #         self.dark_points_nm_selected=[self.dark_points_nm[i] for i in range(len(self.dark_blobs_area)) if self.dark_blobs_area[i]>mol_area_limit[0] and self.dark_blobs_area[i]<mol_area_limit[1]]
@@ -390,7 +390,7 @@ class mol_property:
     #         self.keypoints_dark_selected=[]
     #     if len(keypoints_light)>0:
     #         print(f"Light blobs detected: {len(keypoints_light)}")
-    #         self.light_points_nm=[[kp.pt[0]*self.scan_unit_x+self.scan_mid_x-self.scan_len_x/2, -kp.pt[1]*self.scan_unit_x+self.scan_mid_y] for kp in keypoints_light]
+    #         self.light_points_nm=[[kp.pt[0]*self.scan_unit_x+self.scan_center_x-self.scan_len_x/2, -kp.pt[1]*self.scan_unit_x+self.scan_center_y] for kp in keypoints_light]
     #         self.light_blobs_area=[np.pi * (kp.size/2)**2 * self.scan_unit_x**2 for kp in keypoints_light]
     #         self.light_blobs_area_selected=[area for area in self.light_blobs_area if area>mol_area_limit[0] and area<mol_area_limit[1]]
     #         self.light_points_nm_selected=[self.light_points_nm[i] for i in range(len(self.light_blobs_area)) if self.light_blobs_area[i]>mol_area_limit[0] and self.light_blobs_area[i]<mol_area_limit[1]]
@@ -406,7 +406,7 @@ class mol_property:
     #                             cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
     #     output = cv2.drawKeypoints(output, self.keypoints_light_selected, np.array([]), (255, 0, 0),
     #                             cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
-    #     plt.imshow(output, cmap='gray', extent=[self.scan_mid_x-self.scan_len_x/2, self.scan_mid_x+self.scan_len_x/2, self.scan_mid_y-self.scan_len_x, self.scan_mid_y])
+    #     plt.imshow(output, cmap='gray', extent=[self.scan_center_x-self.scan_len_x/2, self.scan_center_x+self.scan_len_x/2, self.scan_center_y-self.scan_len_x, self.scan_center_y])
 
     #     for i in range(len(self.dark_points_nm_selected)):
     #         plt.text(self.dark_points_nm_selected[i][0], self.dark_points_nm_selected[i][1], '%.2f' % (self.dark_blobs_area_selected[i]), color='blue', fontsize=10)
