@@ -11,7 +11,7 @@ from test_param import *
 from AutoOSS.action_modules.form_evaluate_tip import *
 from AutoOSS.action_modules.form_tip_module import *
 from AutoOSS.action_modules.property_measure_module import *
-
+import time
 from .app_config import main_nanonis_directory   # main_nanonis_directory(): the folder Nanonis writes to
 
 # Variables the "Test one variable" panel may change.
@@ -140,7 +140,7 @@ class ScanOneRunner(BaseRunner):
         for i in range(tip_form_number):
             send_to_ui({"type": "log", "data": f"Tip forming iteration {i + 1}/{tip_form_number}..."})
             tip_form_action(self.nano_control, tip_form_region_candidates=tip_form_center, tip_form_len_nm=tip_form_radius)
-
+            time.sleep(5)  # Wait a bit (5s) before the next iteration
         send_to_ui({"type": "log", "data": "Tip forming finished."})
 
     def do_detect(self, params, send_to_ui, mode="large", panel="detect_large"):
