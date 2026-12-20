@@ -7,7 +7,7 @@ from AutoOSS.nanonisTCP.nanonisController import nanonisController
 
 
 
-def tip_form_action(nano_control: nanonisController, tip_form_z_range: list = [-0.9, -1.2], tip_form_len_nm: float = 30, tip_form_region_candidates: list = [[-32, 132], [-32, 19], [-32, -80], [-32, -215], [-32, -300]]):
+def tip_form_action(nano_control: nanonisController, tip_height=None, tip_bias=0, tip_form_z_range: list = [-0.9, -1.2], tip_form_len_nm: float = 30, tip_form_region_candidates: list = [[-32, 132], [-32, 19], [-32, -80], [-32, -215], [-32, -300]]):
     ''' unit: nm'''  
     
     print('start tip forming now')
@@ -32,15 +32,19 @@ def tip_form_action(nano_control: nanonisController, tip_form_z_range: list = [-
 
     tip_form_x, tip_form_y=float(f'{tip_form_x}e-9'), float(f'{tip_form_y}e-9')
 
-    upper_limit=tip_form_z_range[1]
-    lower_limit=tip_form_z_range[0]
-    tip_form_z=lower_limit+np.random.rand()*(upper_limit-lower_limit)              
+    if tip_height is not None:
+        tip_form_z=tip_height
+    else:
+
+        upper_limit=tip_form_z_range[1]
+        lower_limit=tip_form_z_range[0]
+        tip_form_z=lower_limit+np.random.rand()*(upper_limit-lower_limit)              
     tip_form_z=float(f'{tip_form_z}e-9')
 
 
     
     nano_control.FolMe.XYPosSet(tip_form_x, tip_form_y, Wait_end_of_move=True)
-    nano_control.TipShaper.PropsSet(Tip_lift=tip_form_z, Bias_lift=1, Restore_feedback=1)
+    nano_control.TipShaper.PropsSet(Tip_lift=tip_form_z, Bias_lift=tip_bias, Restore_feedback=1)
 
     Switch_off_delay,Change_bias,Bias,Tip_lift,Lift_time_1,Bias_lift,Bias_settling_time,Lift_height,Lift_time_2,End_wait_time,Restore_feedback = nano_control.TipShaper.PropsGet()
 

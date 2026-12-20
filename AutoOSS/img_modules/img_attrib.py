@@ -78,7 +78,7 @@ class mol_property:
 
         return img_fixed
     
-    def detect_contours(self, method='otsu', thres_global=[50, 255], thres_otsu_blur_kernel=5, BlockSize=31, C=-5, gradient=True):
+    def detect_contours(self, method='otsu_gaussian', thres_global=[50, 255], thres_otsu_blur_kernel=5, BlockSize=31, C=-5, gradient=True, tophat_size=31, clip_perc=99.5, open_size=5):
         if gradient:
             self.gradient_img=self.gradient_2d(self.img)
 
@@ -94,6 +94,21 @@ class mol_property:
             elif method == 'otsu_gaussian':
                 blur = cv2.GaussianBlur(self.img, (thres_otsu_blur_kernel, thres_otsu_blur_kernel), 0)
                 self.ret,self.thresh = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY+cv2.THRESH_OTSU)
+
+            elif method == 'tophat':
+                # bright features smaller than tophat_size, independent of terraces / dark band
+                den = cv2.bilateralFilter(self.img, 5, 40, 40)
+                den = cv2.GaussianBlur(den, (5, 5), 0)
+                k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (tophat_size, tophat_size))
+                enh = cv2.morphologyEx(den, cv2.MORPH_TOPHAT, k)
+                # clip so bright streaks don't squash molecule contrast
+                hi = max(np.percentile(enh, clip_perc), 1)
+                enh = (np.clip(enh, 0, hi) / hi * 255).astype(np.uint8)
+                self.ret, self.thresh = cv2.threshold(enh, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+                # opening removes 1–2 px-tall scan-line streaks
+                k2 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (open_size, open_size))
+                self.thresh = cv2.morphologyEx(self.thresh, cv2.MORPH_OPEN, k2)
+
         # self.contours, _ = cv2.findContours(self.thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
 
         self.contours, _ = cv2.findContours(self.thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -202,7 +217,7 @@ class mol_property:
         self.ellipse_width, self.ellipse_height = round(self.ellipse[1][0]*self.scan_unit_x, round_digit), round(self.ellipse[1][1]*self.scan_unit_x, round_digit)
         self.ellipse_angle = round(self.ellipse[2], round_digit)
 
-    def center_points_from_contour(self, mode='small', dist_thres=1.8, mol_area_limit=[1.5, 2.8], mol_circularity_limit=[0.001, 1.6], round_digit=2, plot_graph=True, BlockSize=31, C=-5, gradient=False):
+    def center_points_from_contour(self, mode='small', dist_thres=1.8, mol_area_limit=[1.5, 2.8], mol_circularity_limit=[0.001, 1.6], ellipse_ratio_thres=[0.5, 2.0], round_digit=2, plot_graph=True, BlockSize=31, C=-5, gradient=False):
         '''select contours based on the area and circularity'''
         selected_points_from_contours=[]
         detect_mols_from_contours=[]
@@ -222,10 +237,12 @@ class mol_property:
                 area = cv2.contourArea(cnt)*self.scan_unit_x*self.scan_unit_y
                 perimeter = cv2.arcLength(cnt, True)*self.scan_unit_x
                 circularity = 4 * np.pi * area / (perimeter**2)
+                ellipse_ratio = float(ellipse_width)/float(ellipse_height) if ellipse_height>0 else 0
                 
                 # if plot_graph:
                 #     plt.scatter(ellipse_x, ellipse_y, s=10, c='b')
-                if area>mol_area_limit[0] and area<mol_area_limit[1] and circularity>mol_circularity_limit[0] and circularity<mol_circularity_limit[1]: # and np.abs(ellipse_width-ellipse_height)<0.4:
+                if area>mol_area_limit[0] and area<mol_area_limit[1] and circularity>mol_circularity_limit[0] and circularity<mol_circularity_limit[1] and ellipse_ratio<ellipse_ratio_thres[1] and ellipse_ratio>ellipse_ratio_thres[0]: # and np.abs(ellipse_width-ellipse_height)<0.4:
+
                     detect_mols_from_contours.append(ellipse)
                     detect_mols_center_from_contours.append([ellipse_x, ellipse_y])
                     # if plot_graph:

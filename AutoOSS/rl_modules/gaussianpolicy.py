@@ -34,7 +34,7 @@ class GaussianPolicy(nn.Module):
         -------
         """
         super(GaussianPolicy,self).__init__()
-
+        
         self.fc1 = nn.Linear(num_inputs, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, hidden_dim)
         self.mean = nn.Linear(hidden_dim, num_actions)

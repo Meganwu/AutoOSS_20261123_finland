@@ -1,0 +1,12 @@
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_202612191634_5_mol_10001.sxm
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_202612191523_1_mol_00001.sxm
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_202612171955_104_mol_00001.sxm
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_20261217849_33_mol_40001.sxm
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_20261217849_28_mol_10001.sxm
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_202612171955_32_mol_20001.sxm
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_202612171955_32_mol_30001.sxm
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_20261219220_2_mol_00001.sxm
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_20261219220_2_mol_10001.sxm
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_20261219220_2_mol_20001.sxm
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_20261219220_2_mol_30001.sxm
+\\tw-phys.org.aalto.fi\PROJECT\asp\labdata\Createc\STMDATA\Au(111)\NaCl manipulation 2026\2026-12-14-Au\au_nacl_20261219220_3_mol_00002.sxm
