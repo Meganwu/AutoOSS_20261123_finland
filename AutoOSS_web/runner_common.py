@@ -7,7 +7,7 @@ import traceback
 
 from matplotlib import pyplot as plt   # the server selects the "Agg" backend before importing runners
 
-from AutoOSS.action_modules.scan_utils import scan_region_params_update
+from AutoOSS.action_modules.action_utils import scan_region_params_update
 
 
 # ============================================================
@@ -54,7 +54,7 @@ def prepare_scan(nano_control, scan_action, params, send_to_ui=None, scan_center
     mode = params.get("scan_settings", "preset")
     if mode == "current":
         read_nanonis_scan_settings(nano_control, scan_action)
-        scan_region_params_update(nano_control, scan_action, None,
+        scan_region_params_update(scan_action, None,
                                   scan_center=scan_center, scan_size=scan_size)
         label = "Nanonis settings"
     elif mode == "preset":
@@ -62,7 +62,7 @@ def prepare_scan(nano_control, scan_action, params, send_to_ui=None, scan_center
         presets = scan_presets()
         if name not in presets:
             raise ValueError(f"Unknown scan preset '{name}'. Available: {', '.join(sorted(presets))}.")
-        scan_region_params_update(nano_control, scan_action, scan_params_default=presets[name], keep=True,
+        scan_region_params_update(scan_action, scan_params=presets[name], keep=True,
                                   scan_center=scan_center, scan_size=scan_size)
         label = f"preset '{name}'"
     else:
@@ -354,7 +354,7 @@ class BaseRunner:
                     "data": f"Detecting molecules (channel={channel}, mode={mode}, area limit={mol_area_limit})..."})
         plt.close("all")
         # Only read the frame of the last image (for the nm axes); detection changes nothing in Nanonis.
-        scan_region_params_update(self.nano_control, self.scan_action, None, keep=True)
+        scan_region_params_update(self.scan_action, None, keep=True)
         mol_candidates, mol_obs, mol_candidates_obs = self.scan_action.detect_molecules_from_contours(
             channel=channel, direction=1, mode=mode, mol_area_limit=mol_area_limit)
 

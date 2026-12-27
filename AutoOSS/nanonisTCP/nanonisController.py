@@ -6,6 +6,7 @@ Created on Mon Nov 18 2024
 @author: Nian Wu 
 """
 
+
 from .nanonisTCP import nanonisTCP
 from .Bias import Bias
 from .Scan import Scan
@@ -18,6 +19,7 @@ from .Motor import Motor
 from .LockIn import LockIn
 from .Marks import Marks
 from .Pattern import Pattern
+from .Piezo import Piezo
 from .BiasSpectr import BiasSpectr
 from .Osci2T import Osci2T
 from .TipShaper import TipShaper
@@ -43,6 +45,7 @@ class nanonisController(nanonisTCP):
         self.LockIn = LockIn(self.nanonisTCP)
         self.Marks = Marks(self.nanonisTCP)
         self.Pattern = Pattern(self.nanonisTCP)
+        self.Piezo = Piezo(self.nanonisTCP)
         self.BiasSpectr = BiasSpectr(self.nanonisTCP)
         self.Osci2T = Osci2T(self.nanonisTCP)
         self.TipShaper = TipShaper(self.nanonisTCP)

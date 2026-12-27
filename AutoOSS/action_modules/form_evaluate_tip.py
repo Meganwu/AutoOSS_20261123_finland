@@ -1,4 +1,4 @@
-from .scan_utils import scan_region_params_update, scan_evaluate_detect
+from .action_utils import scan_region_params_update, scan_evaluate_detect
 from .property_measure_module import *
 import matplotlib.pyplot as plt
 import os
@@ -11,7 +11,7 @@ def form_check_tip_full(nano_control, scan_action, scan_params_large, save_folde
         plt.figure(figsize=(45, 5))
         
         plt.subplot(1, num_panels,1)
-        scan_region_params_update(nano_control, scan_action, scan_params_large, scan_center=[scan_ref_region[0], scan_ref_region[1]])
+        scan_region_params_update(scan_action, scan_params_large, scan_center=[scan_ref_region[0], scan_ref_region[1]])
         if scan_initial_img:
                 scan_action.perform_single_scan()
         # scan_evaluate_detect(scan_action, save_folder=save_folder, id_save_name=rf'{id_save_name}_scan_form_after', mol_area_limit=[0.6, 2], img_show=False, img_save=False)
@@ -23,7 +23,7 @@ def form_check_tip_full(nano_control, scan_action, scan_params_large, save_folde
 
         if scan_form_img:
                 plt.subplot(1, num_panels,2)
-                scan_region_params_update(nano_control, scan_action, scan_params_large, scan_center=[form_tip_region[0], form_tip_region[1]])
+                scan_region_params_update(scan_action, scan_params_large, scan_center=[form_tip_region[0], form_tip_region[1]])
                 scan_action.perform_single_scan()
                 scan_action.save_scan_info(save_name=os.path.join(save_folder, f'{id_save_name}_scan_form_before.pkl'))
                 plt.title(f'Before_form')
@@ -36,7 +36,7 @@ def form_check_tip_full(nano_control, scan_action, scan_params_large, save_folde
                 
         if scan_form_img:
                 plt.subplot(1, num_panels,4)
-                scan_region_params_update(nano_control, scan_action, scan_params_large, scan_center=[form_tip_region[0], form_tip_region[1]])
+                scan_region_params_update(scan_action, scan_params_large, scan_center=[form_tip_region[0], form_tip_region[1]])
                 scan_action.perform_single_scan()
                 scan_action.save_scan_info(save_name=os.path.join(save_folder, f'{id_save_name}_scan_form_after.pkl'))
                 plt.title(f'After_form')
@@ -44,7 +44,7 @@ def form_check_tip_full(nano_control, scan_action, scan_params_large, save_folde
         if scan_IZ_img:
 
                 plt.subplot(1, num_panels,5)
-                scan_region_params_update(nano_control, scan_action, scan_params_large, scan_center=[check_tip_IZ_region[0], check_tip_IZ_region[1]])
+                scan_region_params_update(scan_action, scan_params_large, scan_center=[check_tip_IZ_region[0], check_tip_IZ_region[1]])
                 scan_action.perform_single_scan()
                 scan_action.save_scan_info(save_name=os.path.join(save_folder, f'{id_save_name}_scan_IZ_before.pkl'))
                 plt.title(f'IZ_check_before')
@@ -56,7 +56,7 @@ def form_check_tip_full(nano_control, scan_action, scan_params_large, save_folde
 
         if scan_IZ_img:
                 plt.subplot(1, num_panels,7)
-                scan_region_params_update(nano_control, scan_action, scan_params_large, scan_center=[check_tip_IZ_region[0], check_tip_IZ_region[1]])
+                scan_region_params_update(scan_action, scan_params_large, scan_center=[check_tip_IZ_region[0], check_tip_IZ_region[1]])
                 scan_action.perform_single_scan()
                 scan_action.save_scan_info(save_name=os.path.join(save_folder, f'{id_save_name}_scan_IZ_after.pkl'))
                 plt.title(f'IZ_check_after')
@@ -64,7 +64,7 @@ def form_check_tip_full(nano_control, scan_action, scan_params_large, save_folde
 
         if scan_dI_dV_img:
                 plt.subplot(1, num_panels,8)
-                scan_region_params_update(nano_control, scan_action, scan_params_large, scan_center=[check_tip_dI_dV_region[0], check_tip_dI_dV_region[1]])
+                scan_region_params_update(scan_action, scan_params_large, scan_center=[check_tip_dI_dV_region[0], check_tip_dI_dV_region[1]])
                 scan_action.perform_single_scan()
                 scan_action.save_scan_info(save_name=os.path.join(save_folder, f'{id_save_name}_scan_dI_dV_before.pkl'))
                 plt.title(f'dI_dV_check_before')
@@ -79,14 +79,14 @@ def form_check_tip_full(nano_control, scan_action, scan_params_large, save_folde
 
         if scan_dI_dV_img:
                 plt.subplot(1, num_panels,10)
-                scan_region_params_update(nano_control, scan_action, scan_params_large, scan_center=[check_tip_dI_dV_region[0], check_tip_dI_dV_region[1]])
+                scan_region_params_update(scan_action, scan_params_large, scan_center=[check_tip_dI_dV_region[0], check_tip_dI_dV_region[1]])
                 scan_action.perform_single_scan()
                 scan_action.save_scan_info(save_name=os.path.join(save_folder, f'{id_save_name}_scan_dI_dV_after.pkl'))
                 plt.title(f'dI_dV_check_after')
 
 
         plt.subplot(1, num_panels, 11)
-        scan_region_params_update(nano_control, scan_action, scan_params_large, scan_center=[scan_ref_region[0], scan_ref_region[1]])
+        scan_region_params_update(scan_action, scan_params_large, scan_center=[scan_ref_region[0], scan_ref_region[1]])
         scan_action.perform_single_scan()
         scan_action.save_scan_info(save_name=os.path.join(save_folder, f'{id_save_name}_scan_large_end.pkl'))
         plt.title(f'End_scan')

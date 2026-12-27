@@ -5,6 +5,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import pickle
 from scipy.spatial.distance import cdist as cdist
+from AutoOSS.action_modules.action_utils import change_calibration
 
 
 
@@ -407,83 +408,6 @@ def tip_form_indent(nano_control, move_height_num=100, test_bias=0.05, retract_h
 
     nano_control.ZController.OnOffSet(True)
     return data_IZ_indent, data_IZ_retract
-
-
-def change_calibration(nano_control, channel=None, mode='move', offset_7=0.0396, calib_bias=0.0, scan_bias=0.1, scan_current=0.015, change_gain_height=1.8, change_gain_current=0.1):
-    """
-    Change the calibration parameter safely when the current needs to be above 10^9 (channel 13, default params for scanning).
-
-    Parameters:
-    - nano_control: The nano control object to interact with the hardware.
-    - channel (int): The channel number for which the calibration is to be changed (default is 13 for scanning and 11 for manipulation).
-    - mode (str): The mode of operation, either 'scan' or 'move' (default is 'move').
-    - offset_7 (float): The offset for channel 7 (default is 0.0396 nA).
-    - change_gain_height (float): The height change to apply (in nm).
-    - change_gain_current (float): The current setpoint to apply (in nA). If None, defaults are used based on mode.
-
-    Returns:
-    None
-    """
-# Back to manipulate Gain
-    bias_now=nano_control.Bias.Get()
-  
-    
-
-    nano_control.ZController.OnOffSet(False)
-    time.sleep(1)
-
-    
-    start_z=nano_control.ZController.ZPosGet() 
-
-    print(f"Current bias: {bias_now} V, height: {start_z*1e9} nm before changing calibration")
-
-
-    z_value=start_z+change_gain_height*1e-9
-    nano_control.ZController.ZPosSet(z_value)
-    time.sleep(1)
-
-
-    if mode=='operate':
-        if channel is None:
-            channel=11
-        nano_control.Bias.Set(calib_bias)
-        time.sleep(1)
-        nano_control.Current.GainSet(channel)
-        nano_control.ZController.SetpntSet(change_gain_current*1e-9)
-        nano_control.Bias.Set(bias_now)
-        nano_control.ZController.ZPosSet(start_z)           # Back to original height
-        calib_factor, calib_offset=nano_control.Current.CalibrGet()
-        nano_control.Current.CalibrSet(calib_factor, offset_7*1e-9)
-        time.sleep(1)  
-
-        print(f"Current bias: {bias_now} V, height: {nano_control.ZController.ZPosGet() *1e9} nm before changing calibration")
-    
-    elif mode=='recover':
-        if channel is None:
-            channel=13
-        nano_control.Bias.Set(calib_bias)
-        time.sleep(1)
-        nano_control.Current.GainSet(channel)
-        nano_control.ZController.SetpntSet(scan_current*1e-9)
-        nano_control.Bias.Set(bias_now)
-        nano_control.ZController.ZPosSet(start_z)           # Back to original height
-        time.sleep(1)         
-        
-        print(f"Current bias: {bias_now} V, height: {nano_control.ZController.ZPosGet() *1e9} nm before changing calibration")
-
-    elif mode=='scan':
-        if channel is None:
-            channel=13
-        nano_control.Bias.Set(calib_bias)
-        time.sleep(1)
-        nano_control.Current.GainSet(channel)
-        nano_control.ZController.SetpntSet(scan_current*1e-9)
-        nano_control.Bias.Set(scan_bias)
-        nano_control.ZController.ZPosSet(start_z)           # Back to original height
-        time.sleep(1)
-        nano_control.ZController.OnOffSet(True)
-
-
 
 
 def create_blob_detector(dark=True, min_area=400, max_area=10000, 

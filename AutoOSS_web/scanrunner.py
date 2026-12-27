@@ -3,7 +3,8 @@ import math
 from matplotlib import pyplot as plt
 
 from AutoOSS.action_modules.update_region import *   # GridScan, ...
-from AutoOSS.action_modules.scan_utils import *      # scan_region_params_update, ...
+from AutoOSS.action_modules.action_utils import *      # scan_region_params_update, ...
+from AutoOSS.action_modules.approach_module import Update_approach, Auto_approach, plot_terrace_labels
 from test_param import *
 
 from .app_config import main_nanonis_directory   # main_nanonis_directory(): the folder Nanonis writes to
@@ -13,6 +14,8 @@ from .runner_common import BaseRunner, prepare_scan, scan_result
 class ScanRunner(BaseRunner):
     """Scan page. Tasks (params["task"]):
 
+        update_approach     retract, move to a new area with the coarse motor (approach_module)
+        auto_approach       Nanonis auto approach                             (approach_module)
         scan                one scan of the current frame       -> "scan" card
         grid_scan           repeated scan over the bounds       -> "scan" card
         detect_global_prop  global properties of the last image -> "global_prop" card + metrics box
@@ -23,6 +26,8 @@ class ScanRunner(BaseRunner):
 
     name = "scan"
     TASKS = {
+        "update_approach": "do_update_approach",
+        "auto_approach": "do_auto_approach",
         "scan": "do_scan",
         "grid_scan": "do_grid_scan",
         "detect_global_prop": "do_detect_global_prop",
@@ -41,6 +46,28 @@ class ScanRunner(BaseRunner):
         self.grid = None
         self._grid_key = None
 
+
+    def do_update_approach(self, params, send_to_ui):
+        """Coarse motor: retract, move to a new area, move back towards the surface."""
+        p = params["update_approach"]      # keys of approach_params["update_approach"]
+        for name in ("retract_moves", "approach_moves"):
+            moves = ", ".join(f"{d} {steps} x {repeat}" for d, steps, repeat in p[name])
+            send_to_ui({"type": "log", "data": f"{name}: {moves or 'none'}"})
+        send_to_ui({"type": "log", "data": "Withdrawing the tip, then moving the coarse motor..."})
+        Update_approach(self.nano_control, p, should_stop=lambda: not self.is_running)
+        if self.is_running:
+            send_to_ui({"type": "log", "data": "Coarse move finished. The tip is withdrawn: run Auto approach next."})
+
+    def do_auto_approach(self, params, send_to_ui):
+        """Nanonis auto approach, then the scanning setpoint and gain."""
+        p = params["auto_approach"]        # keys of approach_params["auto_approach"]
+        send_to_ui({"type": "log", "data": f"Auto approach at {p['setpoint_approach']:g} nA..."})
+        Auto_approach(self.nano_control, p, should_stop=lambda: not self.is_running)
+        # Still on after max_approach_time: switch it off, the page can no longer stop it.
+        if self.is_running and self.nano_control.AutoApproach.OnOffGet():
+            self.nano_control.AutoApproach.OnOffSet(on_off=False)
+            raise RuntimeError(f"Surface not reached within {p['max_approach_time']:g} s, auto approach switched off. "
+                               "Check the tip, then run it again or increase Max time.")
 
     @staticmethod
     def _frame_text(sa):
@@ -70,7 +97,7 @@ class ScanRunner(BaseRunner):
         send_to_ui({"type": "log", "data": "Computing the image global properties of the last image..."})
         plt.close("all")
         # Only read the frame of the last image (for the nm axes); nothing is written to Nanonis.
-        scan_region_params_update(self.nano_control, self.scan_action, None, keep=True)
+        scan_region_params_update(self.scan_action, None, keep=True)
         metrics = self.scan_action.detect_img_global_properties(channel=channel, direction=1, plot_img=False)
         prop = self.scan_action.img_global_prop
 
@@ -78,7 +105,8 @@ class ScanRunner(BaseRunner):
         fig, ax = plt.subplots()
         extent = [float(v) for v in prop.scan_bound]   # nm: left, right, bottom, top
         # Terrace labels: 0 = step edges / regions too small to be a terrace, 1..N = terraces.
-        ax.imshow(prop.terrace_labels, cmap="nipy_spectral", extent=extent, interpolation="nearest")
+        # ax.imshow(prop.terrace_labels, cmap="nipy_spectral", extent=extent, interpolation="nearest")
+        plot_terrace_labels(prop.terrace_labels, extent=extent)
 
         # NaN (e.g. no terraces found) is not valid JSON for the page: send null.
         metrics = {k: (None if isinstance(v, float) and not math.isfinite(v) else v)

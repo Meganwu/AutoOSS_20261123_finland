@@ -23,6 +23,8 @@ from AutoOSS.action_modules.assem_module.path_planning import astar_fast, rrt_st
 from AutoOSS.utils.extract_signal import *
 from scipy.stats import skew, kurtosis
 import shutil
+from AutoOSS.action_modules.default_action_params import move_params
+from AutoOSS.action_modules.action_utils import get_action_params
 
 class MoveModule(nanonisController):
 
@@ -45,6 +47,9 @@ class MoveModule(nanonisController):
         "Move_scan_current": 0.0007,              # back to Scan tunneling current setpoint in nA (used in Constant Current mode)
         "Move_scan_bias": 0.1,              # back to Scan tunneling current setpoint in nA (used in Constant Current mode)
         "Move_drop_current": 0.0004,              # current to drop a molecule to after move in nA (used in Constant Current mode)
+        "Move_c_height_ref_pos": None,       # reference point position in nm (used in Constant Height mode)
+        "Move_c_height_ref_current": None,       # reference point tunneling current in nA (used in Constant Height mode)
+        "Move_c_height_ref_bias": None,       # reference point sample bias in V (used in Constant Height mode)
         "Move_mode": "Constant Current",       # Scan mode: 'Constant Current' or 'Constant Height'
         "Move_change_calibration": True,       # Whether to change calibration before move, considering current setpoint is above 10^9 during moving
         "Move_from_ref": True,                      # Design move positions from reference point
@@ -87,6 +92,10 @@ class MoveModule(nanonisController):
                 if key in self.current_params.keys():
                     setattr(self, key, value)
 
+
+    def get_params(self, action, params=None, **kwargs):
+        # Defaults of the action from move_params (default_action_params.py), updated with params and kwargs
+        return get_action_params(move_params, action, params, **kwargs)
 
     def reset_params(self):
         # Reset to default parameters
@@ -135,7 +144,10 @@ class MoveModule(nanonisController):
 
 
     
-    def perform_single_move(self, move_path=None, drop_mol=True, plot_signal=False):
+    def perform_single_move(self, move_path=None, params=None, **kwargs):
+        p = self.get_params('single_move', params, **kwargs)
+        drop_mol, plot_signal = p['drop_mol'], p['plot_signal']
+
         # Perform a single dissipation measurement
         # Move tip to dissociation position
 
@@ -202,7 +214,10 @@ class MoveModule(nanonisController):
         self.nano_control.FolMe.SpeedSet(self.Move_speed*1e-9, False)
         self.nano_control.ZController.OnOffSet(True)
 
-    def drop_mol(self, mode='loose', drop_height=0.8):
+    def drop_mol(self, params=None, **kwargs):
+        p = self.get_params('drop', params, **kwargs)
+        mode, drop_height = p['mode'], p['drop_height']
+
         # Drop molecule at current tip position
         if mode=='loose':
             self.nano_control.ZController.SetpntSet(self.Move_drop_current*1e-9)
@@ -216,7 +231,31 @@ class MoveModule(nanonisController):
             time.sleep(0.5)
 
 
-    def perform_move_params_height_search(self, move_bias_start=0.001, move_bias_step=0.01, move_bias_num=1, move_height_start=0.0, move_height_step=0.001, move_height_num=10, plot_signal=False, plot_show=True, back_to_ref_height=True, back_to_ref_diff_y_thres=3, main_nanonis_directory=None, save_name='Height', save_folder=None, warn=True):
+    def perform_move_params_height_search(self, params=None, **kwargs):
+        '''Search different move heights at different biases. The tip will move from the start point to the end point at different biases and different heights, and the move signal will be recorded.
+        parameters:
+        move_bias_start: starting bias for the move, in V
+        move_bias_step: step size for the bias, in V
+        move_bias_num: number of biases to test
+        move_height_start: starting height for the move, in nm
+        move_height_step: step size for the height, in nm
+        move_height_num: number of heights to test
+        plot_signal: whether to plot the signal
+        plot_show: whether to show the plot
+        back_to_ref_height: whether to go back to the reference height
+        back_to_ref_diff_y_thres: threshold for the difference in y position when going back to the reference height
+        main_nanonis_directory: the directory where Nanonis writes data
+        save_name: the name of the file to save the data
+        save_folder: the folder to save the data
+        warn: whether to show warnings
+        '''
+
+        p = self.get_params('height_search', params, **kwargs)
+        move_bias_start, move_bias_step, move_bias_num, move_height_start = p['move_bias_start'], p['move_bias_step'], p['move_bias_num'], p['move_height_start']
+        move_height_step, move_height_num, plot_signal, plot_show = p['move_height_step'], p['move_height_num'], p['plot_signal'], p['plot_show']
+        back_to_ref_height, back_to_ref_diff_y_thres, main_nanonis_directory, save_name = p['back_to_ref_height'], p['back_to_ref_diff_y_thres'], p['main_nanonis_directory'], p['save_name']
+        save_folder, warn = p['save_folder'], p['warn']
+
         if not main_nanonis_directory:
             raise ValueError("main_nanonis_directory: give the folder Nanonis writes to (it differs per PC).")
         
@@ -344,7 +383,30 @@ class MoveModule(nanonisController):
             self.nano_control.ZController.OnOffSet(True)
             self.nano_control.Bias.Set(self.Move_scan_bias)
            
-    def perform_move_params_current_search(self, move_bias_start=0.001, move_bias_step=0.01, move_bias_num=1, move_current_start=0.01, move_current_step=0.1, move_current_num=100, plot_signal=False, plot_show=True, back_to_ref_current=True, back_to_ref_diff_y_thres=3, main_nanonis_directory=None, save_name='Current', save_folder=None, warn=True):
+    def perform_move_params_current_search(self, params=None, **kwargs):
+        '''Search for the optimal move current at different biases or different current setpoints. The tip will move from the start point to the end point at different biases and different current setpoints, and the move signal will be recorded.
+        parameters:
+        move_bias_start: starting bias for the move, in V
+        move_bias_step: step size for the bias, in V
+        move_bias_num: number of biases to test
+        move_current_start: starting current for the move, in A
+        move_current_step: step size for the current, in A
+        move_current_num: number of current setpoints to test
+        plot_signal: whether to plot the signal
+        plot_show: whether to show the plot
+        back_to_ref_current: whether to go back to the reference current
+        back_to_ref_diff_y_thres: threshold for the difference in y position when going back to the reference current
+        main_nanonis_directory: the directory where Nanonis writes data
+        save_name: the name of the file to save
+        save_folder: the folder where to save the file
+        warn: whether to show a warning message'''
+
+        p = self.get_params('current_search', params, **kwargs)
+        move_bias_start, move_bias_step, move_bias_num, move_current_start = p['move_bias_start'], p['move_bias_step'], p['move_bias_num'], p['move_current_start']
+        move_current_step, move_current_num, plot_signal, plot_show = p['move_current_step'], p['move_current_num'], p['plot_signal'], p['plot_show']
+        back_to_ref_current, back_to_ref_diff_y_thres, main_nanonis_directory, save_name = p['back_to_ref_current'], p['back_to_ref_diff_y_thres'], p['main_nanonis_directory'], p['save_name']
+        save_folder, warn = p['save_folder'], p['warn']
+
         if not main_nanonis_directory:
             raise ValueError("main_nanonis_directory: give the folder Nanonis writes to (it differs per PC).")
         
@@ -511,17 +573,7 @@ class MoveModule(nanonisController):
         
     
 
-    def generate_move_path(self, start, goal, obstacles, 
-                      step_size=5.0,      # max movement per step
-                      max_iter=2000,      # maximum number of iterations for RRT, A*, RRT*
-                      grid_size=0.2,      # resolution
-                      bound_margin=3,    # margin around start/goal
-                      goal_threshold=0.5, # the distance to goal to stop
-                      goal_bias=0.1,  
-                      rewiring_radius=1.0,
-                      verbose=False,
-                      method='direct',
-                      custom_path=None):
+    def generate_move_path(self, start, goal, obstacles, params=None, **kwargs):
         ''' Generate a move path from start to goal avoiding obstacles using RRT, A*, RRT* algorithm.
         start: [x, y] in nm
         goal: [x, y] in nm
@@ -533,6 +585,11 @@ class MoveModule(nanonisController):
         Returns:
         final_path: np.array of shape (N, 2), the planned path including start and goal
         '''
+
+        p = self.get_params('path', params, **kwargs)
+        step_size, max_iter, grid_size, bound_margin = p['step_size'], p['max_iter'], p['grid_size'], p['bound_margin']
+        goal_threshold, goal_bias, rewiring_radius, verbose = p['goal_threshold'], p['goal_bias'], p['rewiring_radius'], p['verbose']
+        method, custom_path = p['method'], p['custom_path']
 
         if method=='rrt':
             path=rrt(start,
@@ -613,20 +670,24 @@ class MoveModule(nanonisController):
     
 
 
-    def change_calibration(self, channel=None, mode='move', calib_bias=0.0, change_gain_height=1.8, change_gain_current=0.1):
+    def change_calibration(self, params=None, **kwargs):
         """
         Change the calibration parameter safely when the current needs to be above 10^9 (channel 13, default params for scanning).
 
         Parameters:
         - nano_control: The nano control object to interact with the hardware.
         - channel (int): The channel number for which the calibration is to be changed (default is 13 for scanning and 11 for manipulation).
-        - mode (str): The mode of operation, either 'scan' or 'move' (default is 'move').
+        - mode (str): The mode of operation, either 'scan' or 'operate' (default is 'operate').
         - change_gain_height (float): The height change to apply (in nm).
         - change_gain_current (float): The current setpoint to apply (in nA). If None, defaults are used based on mode.
 
         Returns:
         None
         """
+        p = self.get_params('calibration', params, **kwargs)
+        channel, mode, calib_bias, change_gain_height = p['channel'], p['mode'], p['calib_bias'], p['change_gain_height']
+        change_gain_current = p['change_gain_current']
+
     # Back to manipulate Gain
 
         self.nano_control.ZController.OnOffSet(False)
@@ -639,7 +700,7 @@ class MoveModule(nanonisController):
         time.sleep(1)
 
         
-        if mode=='move':
+        if mode=='operate':
             if channel is None:
                 channel=11
             self.nano_control.Bias.Set(calib_bias)

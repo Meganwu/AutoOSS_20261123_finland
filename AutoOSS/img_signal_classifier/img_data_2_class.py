@@ -90,8 +90,8 @@ class ImgDataset(torch.utils.data.Dataset):
 # dataset_path='/scratch/work/wun2/stm_signal_img/dataset'
 
 
-mol_bad_path_list=pd.read_csv(rf'C:\Users\wun2\github\autooss_nanonis_20261123_finland\Dataset_online\data_mol_img\mol_img_bad.txt', header=None)[0].tolist()
-mol_good_path_list=pd.read_csv(rf'C:\Users\wun2\github\autooss_nanonis_20261123_finland\Dataset_online\data_mol_img\mol_img_good.txt', header=None)[0].tolist()
+mol_bad_path_list=pd.read_csv(rf'C:\Users\wun2\github\autooss_nanonis_20261123_finland\Dataset_online\data_mol_img\mol_img_5nm_bad_tip_20261227.txt', header=None)[0].tolist()
+mol_good_path_list=pd.read_csv(rf'C:\Users\wun2\github\autooss_nanonis_20261123_finland\Dataset_online\data_mol_img\mol_img_5nm_good_mol_20261227.txt', header=None)[0].tolist()
 
 mol_all_path_list=mol_bad_path_list+mol_good_path_list
 

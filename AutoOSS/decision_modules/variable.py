@@ -18,7 +18,7 @@ class Variable:
         if not self.variable:
             raise ValueError("No candidates provided for decision making.")
         scan_params_search={item[0]: item[1] for item in self.variable.items() if hasattr(scan_action, item[0])}
-        # scan_region_params_update(nano_control, scan_action, scan_params_default=self.variable, scan_center=None, scan_size=None, keep=False)
+        # scan_region_params_update(scan_action, scan_params=self.variable, scan_center=None, scan_size=None, keep=False)
         return scan_params_search
 
     def move_param_convert(self, nano_control, move_action):

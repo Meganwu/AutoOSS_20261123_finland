@@ -6,7 +6,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 from .runner_common import BaseRunner
-from AutoOSS.action_modules.scan_utils import *
+from AutoOSS.action_modules.action_utils import *
 
 from test_param import *
 from AutoOSS.action_modules.assem_module.move_utils import perform_move_action

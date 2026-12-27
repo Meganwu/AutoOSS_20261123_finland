@@ -18,3 +18,6 @@ dist/
 .ipynb_checkpoints/
 Thumbs.db
 desktop.ini
+
+# Trained models (too large for git)
+Model_online/**/model_best.pth

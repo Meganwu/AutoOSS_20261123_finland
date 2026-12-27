@@ -1,5 +1,5 @@
 import numpy as np
-from .scan_utils import *
+from .action_utils import *
 
 class GridScan:
     '''A class to generate grid scan bounds in a specified area.'''
@@ -89,7 +89,7 @@ class MolSearch():
                 scan_ref_region_x, scan_ref_region_y=self.next_region_generator.next_region()
                 scan_ref_region=[scan_ref_region_x, scan_ref_region_y]
       
-                scan_region_params_update(self.nano_control, self.scan_action, scan_params_default=self.scan_params_large, scan_center=scan_ref_region)
+                scan_region_params_update(self.scan_action, scan_params=self.scan_params_large, scan_center=scan_ref_region)
                 self.scan_action.perform_single_scan()
                 if on_scan is not None:
                         on_scan(scan_ref_region)
@@ -139,6 +139,6 @@ class MolSearch():
 
 #         mol_pos=find_new_mol.update_next_mol_pos()
 
-#         scan_region_params_update(nano_control, scan_action, scan_params_default=scan_params_small, scan_center=mol_pos)
+#         scan_region_params_update(scan_action, scan_params=scan_params_small, scan_center=mol_pos)
 #         scan_action.perform_single_scan()
 #         scan_action.get_scan_img()

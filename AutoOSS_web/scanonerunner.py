@@ -4,8 +4,8 @@ from matplotlib import pyplot as plt
 
 from .runner_common import BaseRunner, store_detection
 
-from AutoOSS.action_modules.scan_utils import *
-from AutoOSS.action_modules.scan_utils import scan_region_params_update
+from AutoOSS.action_modules.action_utils import *
+from AutoOSS.action_modules.action_utils import scan_region_params_update
 from AutoOSS.action_modules.update_region import *
 from test_param import *
 from AutoOSS.action_modules.form_evaluate_tip import *
@@ -150,7 +150,7 @@ class ScanOneRunner(BaseRunner):
                     "data": f"Detecting molecules ({mode}, area limit={mol_area_limit})..."})
         plt.close("all")
         # Only read the frame of the last image (for the nm axes); nothing is written to Nanonis.
-        scan_region_params_update(self.nano_control, self.scan_action, None, keep=True)
+        scan_region_params_update(self.scan_action, None, keep=True)
         mol_candidates, mol_obs, mol_candidates_obs = self.scan_action.detect_molecules_from_contours(
             channel=channel, direction=1, mode=mode, mol_area_limit=mol_area_limit, plot_img=False)
         store_detection(self, mol_candidates, mol_obs, mol_candidates_obs)
@@ -162,8 +162,8 @@ class ScanOneRunner(BaseRunner):
     def _scan_with_preset(self, params, send_to_ui, preset, panel, label):
         """Scan the current frame center with a fixed preset (large or small)."""
         plt.close("all")
-        scan_region_params_update(self.nano_control, self.scan_action,
-                                  scan_params_default=preset, keep=True)
+        scan_region_params_update(self.scan_action,
+                                  scan_params=preset, keep=True)
         send_to_ui({"type": "log", "data": f"{label}..."})
         self.scan_action.perform_single_scan()
         self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
@@ -240,8 +240,8 @@ class ScanOneRunner(BaseRunner):
                 raise RuntimeError("Molecule search returned no position.")
 
             send_to_ui({"type": "log", "data": f"Molecule found at {mol_pos}. Zooming in..."})
-            scan_region_params_update(self.nano_control, self.scan_action,
-                                      scan_params_default=self.scan_params_small, scan_center=mol_pos)
+            scan_region_params_update(self.scan_action,
+                                      scan_params=self.scan_params_small, scan_center=mol_pos)
             self.scan_action.perform_single_scan()
             self.scan_action.get_scan_img(channel=params.get("channel", 30), direction=1)
             self._send_scan_fig(send_to_ui, panel="scan_small",

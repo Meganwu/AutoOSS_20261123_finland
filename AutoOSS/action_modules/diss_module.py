@@ -15,6 +15,8 @@ from AutoOSS.img_modules.img_attrib import mol_property
 from AutoOSS.utils.extract_img_from_sxm import extract_scan_from_sxm, numpy_f4_to_grayscale
 from AutoOSS.nanonisTCP.nanonisController import nanonisController
 from tqdm import tqdm
+from AutoOSS.action_modules.default_action_params import diss_params
+from AutoOSS.action_modules.action_utils import get_action_params
 
 
 
@@ -33,6 +35,10 @@ class DissModule(nanonisController):
         "Diss_bias": 1.0,                      # Sample bias in V
         "Diss_current": 0.01,                    # Tunneling current setpoint in nA
         "Diss_height": 0.01,                    # Scan height in nm (used in Constant Height mode)
+        "Diss_c_height_ref_pos": None,                    # Reference point position in nm (used in Constant Height mode)
+        "Diss_c_height_ref_bias": None,                    # Reference bias in V (used in Constant Height mode)
+        "Diss_c_height_ref_current": None,                    # Reference current in nA (used in Constant Height mode)
+
         "Diss_mode": "Constant Current",       # Scan mode: 'Constant Current' or 'Constant Height'
         "Diss_from_ref": True,                      # Design dissociation tip positions from reference point
         "Diss_sweep_mode": 'MLS',                     # 'Linear' or 'MLS'(Multi Segment)
@@ -78,6 +84,10 @@ class DissModule(nanonisController):
         self.set_diss_tip_position()
 
 
+    def get_params(self, action, params=None, **kwargs):
+        # Defaults of the action from diss_params (default_action_params.py), updated with params and kwargs
+        return get_action_params(diss_params, action, params, **kwargs)
+
     def reset_params(self):
         # Reset to default parameters
         self.nano_control.BiasSpectr.Open()
@@ -116,7 +126,11 @@ class DissModule(nanonisController):
         print(f"Dissociation tip position set to: ({self.Diss_tip_x}, {self.Diss_tip_y}) nm")
     
 
-    def set_diss_biasspectr(self, diss_start=1.0, diss_end=1.0,initial_settling_time = [1.0,1.0,1.0,1.0,1.0], settling_time = [50e-6,50e-6,50e-6,50e-6,50e-6], integration_time = [50e-6,200e-6,200e-6,200e-6,50e-6], steps = [64,20,30,20,64], lockin_run=[0,0,0,0,0]):
+    def set_diss_biasspectr(self, params=None, **kwargs):
+        p = self.get_params('biasspectr', params, **kwargs)
+        diss_start, diss_end, initial_settling_time, settling_time = p['diss_start'], p['diss_end'], p['initial_settling_time'], p['settling_time']
+        integration_time, steps, lockin_run = p['integration_time'], p['steps'], p['lockin_run']
+
         # Set BiasSpectr parameters based on current settings
         if self.Diss_sweep_mode == 'Linear':
             self.nano_control.BiasSpectr.MLSModeSet(sweep_mode="linear")
@@ -136,12 +150,19 @@ class DissModule(nanonisController):
         # Perform a single dissipation measurement
         # Move tip to dissociation position
         self.set_diss_tip_position()
-        self.nano_control.FolMe.XYPosSet(self.Diss_tip_x*1e-9, self.Diss_tip_y*1e-9, Wait_end_of_move=True)
 
 
         if self.Diss_mode == 'Constant Height':
+            if self.Diss_c_height_ref_pos is None:
+                self.Diss_c_height_ref_pos=[self.Diss_tip_x, self.Diss_tip_y]
+
+            self.nano_control.FolMe.XYPosSet(self.Diss_c_height_ref_pos[0]*1e-9, self.Diss_c_height_ref_pos[1]*1e-9, Wait_end_of_move=True)
+
+            if self.Diss_c_height_ref_bias is not None and self.Diss_c_height_ref_current is not None:
+                self.nano_control.Bias.Set(self.Diss_c_height_ref_bias)
+                self.nano_control.ZController.SetpntSet(self.Diss_c_height_ref_current*1e-9)  
             start_z=self.nano_control.ZController.ZPosGet()          # obtain current z position, in meter
-            # self.nano_control.ZController.OnOffSet(False)
+            self.nano_control.ZController.OnOffSet(False)
             self.set_diss_biasspectr()
             z_value=start_z-self.Diss_height*1e-9
             self.nano_control.ZController.ZPosSet(z_value)
@@ -157,6 +178,10 @@ class DissModule(nanonisController):
 
         # Select channels to save: Bias(V), Current(A), Z(m)
         # self.nano_control.BiasSpectr.ChsSet([0, 8, 14], mode="set")
+
+        self.nano_control.FolMe.XYPosSet(self.Diss_tip_x*1e-9, self.Diss_tip_y*1e-9, Wait_end_of_move=True)
+
+        time.sleep(1)  # Wait for the tip to stabilize at the new position
 
 
         vert_data=self.nano_control.BiasSpectr.Start(get_data=1,save_base_name="diss_%s" % (self.Diss_save_name))

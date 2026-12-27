@@ -19,6 +19,7 @@
     background: var(--button-primary); color: var(--button-primary-text); border-color: #c9dfd0;
   }
   .check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 12px; cursor: pointer; }
+  .moves { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; resize: vertical; }
   .hint { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
   .progress { margin-top: 16px; font-size: 12px; color: var(--muted); }
   .progress-bar { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; margin-top: 6px; }
@@ -70,6 +71,32 @@
 
   <!-- ===================== CONTROLS ===================== -->
   <aside class="panel controls">
+
+    <!-- Approach (approach_module.py); defaults from approach_params in default_action_params.py -->
+    <fieldset>
+      <legend>Approach</legend>
+      <div class="subhead">1. Move to a new area (coarse motor)</div>
+      <p class="hint">One move per line, in order: [direction, steps, repeat]. [] means no moves. Directions: X+ X- Y+ Y- Z+ Z- (Z+ retracts).</p>
+      <div class="field"><label for="retract_moves">Retract and move</label><textarea class="moves" id="retract_moves" rows="3" spellcheck="false">[[Z+, 100, 5],
+ [X+, 1000, 2],
+ [Y+, 1000, 2]]</textarea></div>
+      <div class="field"><label for="approach_moves">Back towards the surface</label><textarea class="moves" id="approach_moves" rows="2" spellcheck="false">[[Z-, 50, 2]]</textarea></div>
+      <div class="grid-2">
+        <div class="field"><label for="retract_amp">Retract amplitude <span class="unit">(V)</span></label><input type="number" id="retract_amp" value="220" min="0" step="any"></div>
+        <div class="field"><label for="approach_amp">Approach amplitude <span class="unit">(V)</span></label><input type="number" id="approach_amp" value="180" min="0" step="any"></div>
+      </div>
+      <button class="btn-card" id="updateApproachBtn" type="button">Move to new area</button>
+
+      <div class="subhead">2. Auto approach</div>
+      <div class="grid-2">
+        <div class="field"><label for="setpoint_approach">Approach setpoint <span class="unit">(nA)</span></label><input type="number" id="setpoint_approach" value="0.105" min="0" step="any"></div>
+        <div class="field"><label for="p_gain_approach">Approach P gain <span class="unit">(nm)</span></label><input type="number" id="p_gain_approach" value="0.012" min="0" step="any"></div>
+        <div class="field"><label for="setpoint_normal">Setpoint after <span class="unit">(nA)</span></label><input type="number" id="setpoint_normal" value="0.005" min="0" step="any"></div>
+        <div class="field"><label for="p_gain_normal">P gain after <span class="unit">(nm)</span></label><input type="number" id="p_gain_normal" value="0.002" min="0" step="any"></div>
+        <div class="field"><label for="max_approach_time">Max time <span class="unit">(s)</span></label><input type="number" id="max_approach_time" value="180" min="1" step="any"></div>
+      </div>
+      <button class="btn-card" id="autoApproachBtn" type="button">Auto approach</button>
+    </fieldset>
 
     <fieldset>
       <legend>Scan region</legend>
@@ -196,7 +223,7 @@
   }
 
   function setRunningState(running) {
-    ["startBtn", "scanBtn", "detectglobalBtn", "detectmolBtn"].forEach(id => $(id).disabled = running);
+    ["updateApproachBtn", "autoApproachBtn", "startBtn", "scanBtn", "detectglobalBtn", "detectmolBtn"].forEach(id => $(id).disabled = running);
     $("stopBtn").disabled = !running;
     picker.setBusy(running);
   }
@@ -209,6 +236,54 @@
   function setProgress(step, total) {
     $("progressFill").style.width = (total ? Math.min(100, (step / total) * 100) : 0) + "%";
     $("progressText").textContent = total ? `Step ${step} of ${total}` : "Not started";
+  }
+
+  /* ---------- Approach ---------- */
+  const APPROACH_IDS = { update_approach: ["retract_amp", "approach_amp"],
+                         auto_approach: ["setpoint_approach", "p_gain_approach", "setpoint_normal", "p_gain_normal", "max_approach_time"] };
+  const MOVE_IDS = ["retract_moves", "approach_moves"];
+  let approachDefaults = { update_approach: {}, auto_approach: {} };   // replaced by approach_params from the server
+
+  async function loadApproachDefaults() {
+    try {
+      const response = await fetch("/api/approach_params", { cache: "no-cache" });
+      if (!response.ok) throw new Error(response.status);
+      const defaults = await response.json();
+      Object.entries(APPROACH_IDS).forEach(([group, ids]) => ids.forEach(id => { $(id).value = defaults[group][id]; }));
+      MOVE_IDS.forEach(id => { $(id).value = "[" + defaults.update_approach[id].map(m => `[${m.join(", ")}]`).join(",\n ") + "]"; });
+      approachDefaults = defaults;
+    } catch (e) {
+      log("Could not load approach_params from the server (" + e.message + "): using the values written in the page.", true);
+    }
+  }
+
+  // [Z+, 100, 5] per line (brackets and quotes are optional) -> [["Z+", 100, 5], ...]
+  function parseMoves(id) {
+    return $(id).value.split("\n").map(line => line.trim()).filter(line => /[^[\](),\s]/.test(line)).map(line => {
+      const m = line.replace(/^[\[(\s]+|[\])\s,]+$/g, "").replace(/["']/g, "").match(/^([XYZ][+-])[\s,]+(\d+)[\s,]+(\d+)$/i);
+      if (!m || +m[2] < 1 || +m[2] > 65535) throw new Error(`Wrong motor move "${line}". Use e.g. [Z+, 100, 5] (steps 1 to 65535).`);
+      return [m[1].toUpperCase(), +m[2], +m[3]];
+    });
+  }
+
+  // The page's values on top of the defaults (keys match approach_params)
+  function approachParams(group) {
+    const p = { ...approachDefaults[group] };
+    APPROACH_IDS[group].forEach(id => {
+      p[id] = num(id);
+      if (!(p[id] > 0)) throw new Error(`${id} must be larger than 0.`);
+    });
+    if (group === "update_approach") MOVE_IDS.forEach(id => { p[id] = parseMoves(id); });
+    return p;
+  }
+
+  function startApproach(group, label, question) {
+    try {
+      const p = approachParams(group);
+      if (confirm(question(p))) startTask(group, label, { [group]: p });
+    } catch (e) {
+      log(e.message, true);
+    }
   }
 
   /* ---------- Results ---------- */
@@ -377,14 +452,21 @@
   /* ---------- Main ---------- */
   const conn_scan = connectRunner("scan", { onResult: showResult, onSelection: picker.onApplied });
 
-  function startTask(task, label) {
-    if (conn_scan.send({ action: "start", params: collectParams(task) })) {
+  function startTask(task, label, extra = {}) {
+    if (conn_scan.send({ action: "start", params: { ...collectParams(task), ...extra } })) {
       setRunningState(true);
       log(`${label} requested...`);
       return true;
     }
     return false;
   }
+
+  const movesText = (moves) => moves.map(([d, steps, n]) => `  ${d}  ${steps} steps x ${n}`).join("\n") || "  none";
+  $("updateApproachBtn").addEventListener("click", () => startApproach("update_approach", "Move to new area", (p) =>
+    `Withdraw the tip and move the coarse motor?\n\nRetract and move:\n${movesText(p.retract_moves)}\n\nBack towards the surface:\n${movesText(p.approach_moves)}`));
+  $("autoApproachBtn").addEventListener("click", () => startApproach("auto_approach", "Auto approach", (p) =>
+    `Start the auto approach at ${p.setpoint_approach} nA, P gain ${p.p_gain_approach} nm?`));
+  loadApproachDefaults();
 
   $("startBtn").addEventListener("click", () => {
     const p = collectParams("grid_scan");

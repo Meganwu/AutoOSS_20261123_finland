@@ -38,7 +38,7 @@ from AutoOSS.nanonisTCP.nanonisController import nanonisController
 from AutoOSS.action_modules.scan_module import ScanModule
 from AutoOSS.action_modules.diss_module import DissModule
 from AutoOSS.action_modules.move_module import MoveModule
-from AutoOSS.action_modules.scan_utils import *
+from AutoOSS.action_modules.action_utils import *
 from AutoOSS.action_modules.update_region import *
 from test_param import *
 from AutoOSS.action_modules.form_evaluate_tip import *
@@ -226,7 +226,7 @@ class TipformToy:
         while done:
             scan_ref_region_x, scan_ref_region_y=next_region_generator.next_region()
             region_name=rf'au_nacl_{save_date}_R{region_id}'
-            scan_region_params_update(nano_control, scan_action, scan_params_default=scan_params_large, scan_center=[scan_ref_region_x, scan_ref_region_y])
+            scan_region_params_update(scan_action, scan_params=scan_params_large, scan_center=[scan_ref_region_x, scan_ref_region_y])
             nano_control.Scan.PropsSet(series_name=region_name)
             state, done, info = tipform_env.reset(scan_action=scan_action)
             print('i_episode:', i_episode, 'region_id:', region_id, 'done:', done)

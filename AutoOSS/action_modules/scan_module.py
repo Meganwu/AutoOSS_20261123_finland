@@ -19,6 +19,8 @@ from tqdm import tqdm
 import pickle
 import cv2
 import torch
+from AutoOSS.action_modules.default_action_params import scan_params
+from AutoOSS.action_modules.action_utils import get_action_params
 
 
 
@@ -37,6 +39,7 @@ class ScanModule(nanonisController):
         "Scan_speed": 7.3,                      # Scan speed in nm/s
         "Scan_bias": 1.0,                      # Sample bias in V
         "Scan_current": 0.002,                    # Tunneling current setpoint in nA
+
         "Scan_c_height_ref_pos": None,                    # Scan reference point in nm (used in Constant Height mode)
         "Scan_c_height_ref_bias": None,                    # Scan reference bias (used in Constant Height mode)
         "Scan_c_height_ref_current": None,                    # Scan reference current (used in Constant Height mode)
@@ -47,8 +50,7 @@ class ScanModule(nanonisController):
         "Scan_movetip_current": None,                    # default: None, Scan current (or lower) in nA 
         "Scan_movetip_liftup_height": 5,                    # default: 5 in nm, the height of liftup to avoid collision or impact on the surface when changing bias, current and reference point.
         
-        "Scan_height_ref_bias": 0.1,                    # the bias in V at the reference height (used in Constant Height mode)
-        "Scan_height_ref_current": 0.1,                    # the current in nA at the reference height (used in Constant Height mode)
+
         "Scan_height": 0.1,                    # Scan height in nmreferred to the reference height (used in Constant Height mode)
 
         "Scan_direction": "down",              # Scan direction: 'up' or 'down'
@@ -82,6 +84,10 @@ class ScanModule(nanonisController):
                     setattr(self, key, value)
 
 
+
+    def get_params(self, action, params=None, **kwargs):
+        # Defaults of the action from scan_params (default_action_params.py), updated with params and kwargs
+        return get_action_params(scan_params, action, params, **kwargs)
 
     def reset_params(self):
         # Reset to default parameters
@@ -176,11 +182,16 @@ class ScanModule(nanonisController):
 
 
     
-    def set_new_ref_point_height(self, safe_height=5, adjust_ref_height=None):
+    def set_new_ref_point_height(self, ref_point=None, params=None, **kwargs):
         '''
         Parameters:
         safe height (nm):  the height of liftup to avoid collision or impact on the surface when changing bias, current and reference point.
+        adjust_ref_height (nm):  the height to adjust the reference point.
+        params from 
         '''
+
+        p = self.get_params('ref_point', params, **kwargs)
+        adjust_ref_height, safe_height = p['adjust_ref_height'], p['safe_height']
 
         self.nano_control.ZController.OnOffSet(False)
         time.sleep(0.5)
@@ -197,11 +208,11 @@ class ScanModule(nanonisController):
             self.Scan_c_height_ref_current=self.Scan_current
         self.nano_control.ZController.SetpntSet(self.Scan_c_height_ref_current*1e-9)  # Convert nA to A
         self.nano_control.Bias.Set(self.Scan_c_height_ref_bias)
-        if self.Scan_c_height_ref_pos is None:
-            self.Scan_c_height_ref_pos=[self.Scan_center_x-self.Scan_size_w/2, self.Scan_center_y+self.Scan_size_h/2]
 
+        if ref_point is not None:
+            self.Scan_c_height_ref_pos=ref_point
         self.nano_control.FolMe.XYPosSet(self.Scan_c_height_ref_pos[0]*1e-9, self.Scan_c_height_ref_pos[1]*1e-9, Wait_end_of_move=True)
-        
+
         time.sleep(0.5)  # Waits for 2 seconds to make the tip stable
 
         self.nano_control.ZController.OnOffSet(True)
@@ -219,17 +230,21 @@ class ScanModule(nanonisController):
             print('final start_z:', self.nano_control.ZController.ZPosGet())
         return start_z
 
-    def get_scan_img(self, channel=30, direction=1):
+    def get_scan_img(self, channel=30, direction=1, gray_scale=False):
         '''get scanning image from nanonis controller, direction: 1 for forward, 0 for backward'''
         # Analyze scanning results
         if self.Scan_mode == 'Constant Current':
             # print("Show height z image under constant current mode")
             img = self.nano_control.Scan.FrameDataGrab(channel, direction)[1]
+            if gray_scale:
+                img = numpy_f4_to_grayscale(img)
             plt.imshow(img, extent=[self.Scan_center_x-self.Scan_size_w/2, self.Scan_center_x+self.Scan_size_w/2, self.Scan_center_y-self.Scan_size_h/2, self.Scan_center_y+self.Scan_size_h/2])
         elif self.Scan_mode == 'Constant Height':
             # print("Show current image under constant height mode")
             channel=0
             img = self.nano_control.Scan.FrameDataGrab(channel, direction)[1]
+            if gray_scale:
+                img = numpy_f4_to_grayscale(img)
             plt.imshow(img, extent=[self.Scan_center_x-self.Scan_size_w/2, self.Scan_center_x+self.Scan_size_w/2, self.Scan_center_y-self.Scan_size_h/2, self.Scan_center_y+self.Scan_size_h/2])
         return img
     
@@ -250,10 +265,12 @@ class ScanModule(nanonisController):
             pickle.dump({'img': img, 'Scan_center_x': self.Scan_center_x, 'Scan_center_y': self.Scan_center_y, 'Scan_size_w': self.Scan_size_w, 'Scan_size_h': self.Scan_size_h, 'Scan_angle': self.Scan_angle}, f)
 
 
-    def detect_img_global_properties(self, channel=30, direction=1, plot_img=True):
+    def detect_img_global_properties(self, params=None, **kwargs):
         '''detect image global properties from scanning image'''
-        img = self.get_scan_img(channel=channel, direction=direction)
-        img = numpy_f4_to_grayscale(img)
+        p = self.get_params('global_properties', params, **kwargs)
+        channel, direction, plot_img = p['channel'], p['direction'], p['plot_img']
+
+        img = self.get_scan_img(channel=channel, direction=direction, gray_scale=True)
         img_global_prop=img_global_property(img, scan_center_x= self.Scan_center_x, scan_center_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
         metrics=img_global_prop.analyze(min_area=10, max_area=1000, streak_rows=5, min_terrace_area=500)
         if plot_img:
@@ -262,10 +279,13 @@ class ScanModule(nanonisController):
         print('image global properties:', metrics)
         return metrics
 
-    def detect_molecules_from_contours(self, channel=30, direction=1, mode='small', mol_area_limit=[1.0, 3.5], from_points=True, gradient=True, plot_img=True):
+    def detect_molecules_from_contours(self, params=None, **kwargs):
         '''dectect molecule based on size or distance in a scanning image'''
-        img_large = self.get_scan_img(channel=channel, direction=direction)
-        img_large = numpy_f4_to_grayscale(img_large)
+        p = self.get_params('contours', params, **kwargs)
+        channel, direction, mode, mol_area_limit = p['channel'], p['direction'], p['mode'], p['mol_area_limit']
+        from_points, gradient, plot_img = p['from_points'], p['gradient'], p['plot_img']
+
+        img_large = self.get_scan_img(channel=channel, direction=direction, gray_scale=True)
         img_large_prop=mol_property(img_large, scan_center_x= self.Scan_center_x, scan_center_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
         # img_prop.detect_contours()
         img_large_prop.center_points_from_contour(mol_area_limit=mol_area_limit, mol_circularity_limit=[0.001, 1.6], mode=mode, gradient=gradient)
@@ -289,8 +309,12 @@ class ScanModule(nanonisController):
     
 
 
-    def detect_molecules_from_blobs(self, channel=30, direction=1, mol_area_limit=[1.0, 3.5], filter_by_color=False, plot_img=True):
+    def detect_molecules_from_blobs(self, params=None, **kwargs):
         '''dectect molecule based on size or distance in a scanning image'''
+        p = self.get_params('blobs', params, **kwargs)
+        channel, direction, mol_area_limit, filter_by_color = p['channel'], p['direction'], p['mol_area_limit'], p['filter_by_color']
+        plot_img = p['plot_img']
+
         img_large = self.get_scan_img(channel=channel, direction=direction)
         img_large = numpy_f4_to_grayscale(img_large)
         img_large_prop=mol_property(img_large, scan_center_x= self.Scan_center_x, scan_center_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
@@ -317,8 +341,7 @@ class ScanModule(nanonisController):
 
     def detect_tip_condition(self, good_classifier, co_classifier, channel=30, direction=1):
         '''dectect tip condition based on scanning image, return True for good tip, False for bad tip'''
-        img=self.get_scan_img(channel=channel, direction=direction)
-        img=numpy_f4_to_grayscale(img)
+        img=self.get_scan_img(channel=channel, direction=direction, gray_scale=True)
         img=cv2.resize(img, (256, 256), interpolation = cv2.INTER_AREA) 
         img_input=torch.tensor(img).unsqueeze(0).unsqueeze(0).float()
 

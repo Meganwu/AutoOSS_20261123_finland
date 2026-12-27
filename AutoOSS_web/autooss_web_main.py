@@ -297,6 +297,13 @@ async def get_scan_presets():
     return {"default": DEFAULT_SCAN_PRESET, "presets": presets}
 
 
+@autooss_main.get("/api/approach_params")
+async def get_approach_params():
+    """approach_params of default_action_params.py, the defaults of the Scan page's Approach box."""
+    from AutoOSS.action_modules.default_action_params import approach_params
+    return {name: approach_params[name] for name in ("update_approach", "auto_approach")}
+
+
 @autooss_main.get("/")
 async def get_index():
     return RedirectResponse(START_PAGE)

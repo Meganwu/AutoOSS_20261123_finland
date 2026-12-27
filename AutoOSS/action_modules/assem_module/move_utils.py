@@ -3,11 +3,15 @@ from .assign_utils import *
 from .path_planning import *
 import numpy as np
 import matplotlib.pyplot as plt
+from AutoOSS.action_modules.default_action_params import assem_params
+from AutoOSS.action_modules.action_utils import get_action_params
 
 
 
 
-def perform_move_action(nano_control, move_tip_start_x, move_tip_start_y, move_tip_end_x, move_tip_end_y, dy_obs, remaining_mols, targets_done, save_suffix=None, i=None, no_rrt=False):
+def perform_move_action(nano_control, move_tip_start_x, move_tip_start_y, move_tip_end_x, move_tip_end_y, dy_obs, remaining_mols, targets_done, save_suffix=None, i=None, no_rrt=False, params=None, **kwargs):
+
+    p = get_action_params(assem_params, 'move', params, **kwargs)
 
 
 
@@ -65,12 +69,12 @@ def perform_move_action(nano_control, move_tip_start_x, move_tip_start_y, move_t
     
     
     move_tip_start_x, move_tip_start_y = rrt_path[0][0], rrt_path[0][1]
-    move_bias=0.01 # in V
-    move_current= 2.5   # in nA
-    move_speed= 4   # in nm/s
-    drop_current= 0.001  # in nA
-    scan_current= 0.005  # in nA
-    scan_bias= 1.0  # in V
+    move_bias= p['move_bias']   # in V
+    move_current= p['move_current']   # in nA
+    move_speed= p['move_speed']   # in nm/s
+    drop_current= p['drop_current']   # in nA
+    scan_current= p['scan_current']   # in nA
+    scan_bias= p['scan_bias']   # in V
     nano_control.ZController.OnOffSet(True)
     nano_control.ZController.SetpntSet(scan_current*1e-9)
     nano_control.FolMe.SpeedSet(move_speed*1e-9, False)
