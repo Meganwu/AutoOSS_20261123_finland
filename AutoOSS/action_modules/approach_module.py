@@ -37,7 +37,7 @@ from matplotlib import pyplot as plt, patches
 from AutoOSS.action_modules.action_utils import *
 from AutoOSS.action_modules.update_region import *
 from test_param import *
-from AutoOSS.action_modules.default_action_params import approach_params
+from AutoOSS.action_modules.default_action_params import approach_params, img_params
 from AutoOSS.action_modules.form_evaluate_tip import *
 from AutoOSS.action_modules.property_measure_module import *
 
@@ -150,9 +150,8 @@ def Search_approach(scan_action, params=None, scan_params=scan_params_large, **k
                 Smarttilt(scan_action, apply=True)
                 scan_action.perform_single_scan()
             img=scan_action.get_scan_img()
-            next_state=numpy_f4_to_grayscale(img) 
 
-            img_quality_score=img_all_evaluator(next_state) # , scan_center_x= scan_center_x, scan_center_y=scan_center_y, scan_size_w=scan_size_w, scan_size_h=scan_size_h, scan_angle=scan_angle)
+            img_quality_score=img_all_evaluator(img, scan_center_x=scan_action.Scan_center_x, scan_center_y=scan_action.Scan_center_y, scan_size_w=scan_action.Scan_size_w, scan_size_h=scan_action.Scan_size_h, scan_angle=scan_action.Scan_angle)
             img_quality_score.score_img()
             plt.figure(figsize=(8, 3))
             plt.subplot(1, 2, 1)
@@ -181,6 +180,23 @@ def plot_terrace_labels(terrace_labels, extent=None, cmap='nipy_spectral'):
                     region_center[1] = x_min + (x_max - x_min) * (region_center[1] + 0.5) / terrace_labels.shape[1]
                 plt.text(region_center[1], region_center[0], f'{region_area}', color='white', fontsize=16, ha='center', va='center') 
 
+
+
+def fit_terrace_tilt(z, repeat=5):
+    '''Slope (columns, rows) of the raw image z in m per pixel. One tilt for all terraces, so steps
+    are not taken as tilt (img_global_property.remove_tilt). Returns None if no terrace is found.'''
+    yy, xx = np.indices(z.shape)
+    tilt = np.zeros(2)
+    for _ in range(repeat):          # a strong tilt hides the steps: remove it and find the terraces again
+        img_prop = img_global_property(z - tilt[0] * xx - tilt[1] * yy)
+        img_prop.analyze(**img_params['analyze'])
+        if not img_prop.terrace_labels.any():
+            return None
+        change = img_prop.tilt * 1e-9          # nm to m
+        tilt = tilt + change
+        if np.all(np.abs(change) * max(z.shape) < 1e-12):      # less than 1 pm across the image
+            break
+    return tilt
 
 
 def Smarttilt(scan_action, apply=False):
@@ -226,7 +242,15 @@ def Smarttilt(scan_action, apply=False):
     if rank < 3:
         raise ValueError("Valid pixels do not span both scan directions.")
 
-    slope_x, slope_y = coeffs[:2]
+    slope_x, slope_y = coeffs[:2]          # one plane through the whole image
+
+    # Better: one tilt for all terraces, so steps are not taken as tilt
+    tilt = fit_terrace_tilt(z)
+    if tilt is None:
+        print('Smarttilt: no terrace found, using one plane for the whole image')
+    else:
+        slope_x = tilt[0] * max(z.shape[1] - 1, 1) / width
+        slope_y = -tilt[1] * max(z.shape[0] - 1, 1) / height       # rows go down, y goes up
     correct_tilt_x = np.degrees(np.arctan(slope_x))
     correct_tilt_y = np.degrees(np.arctan(slope_y))
 

@@ -55,6 +55,7 @@ nano_control=nanonisController()  # Initialize the nanonis controller instance
 scan_action=ScanModule(nano_control)
 diss_action=DissModule(nano_control)
 move_action=MoveModule(nano_control)
+formtip_action=TipModule(nano_control)
 
 
 
@@ -126,7 +127,7 @@ class TipformToy:
         tip_height = action[0]
         tip_bias = action[1]
 
-        tip_form_action(nano_control, tip_height=tip_height, tip_bias=tip_bias,tip_form_region_candidates=form_tip_region)
+        formtip_action.tip_form_action_shaper(tip_height=tip_height, tip_bias=tip_bias,tip_form_region_candidates=form_tip_region)
         nano_control.FolMe.XYPosSet(scan_action.Scan_center_x*1e-9, scan_action.Scan_center_y*1e-9, Wait_end_of_move=True)
         scan_action.perform_single_scan()
         img=scan_action.get_scan_img()

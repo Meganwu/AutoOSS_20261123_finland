@@ -1,3 +1,4 @@
+from AutoOSS.utils.extract_img_from_sxm import numpy_f4_to_grayscale
 import cv2
 import numpy as np
 import matplotlib.pyplot as plt
@@ -29,7 +30,7 @@ class mol_property:
         self.scan_unit_x = self.scan_size_w/self.scan_pixels_x
         self.scan_unit_y = self.scan_size_h/self.scan_pixels_y
         self.scan_bound=[self.scan_center_x-self.scan_size_w/2, self.scan_center_x+self.scan_size_w/2, self.scan_center_y-self.scan_size_h/2, self.scan_center_y+self.scan_size_h/2]
-        self.img = img
+        self.img = numpy_f4_to_grayscale(img)
 
 
 
@@ -260,10 +261,13 @@ class mol_property:
         self.selected_points_from_contours = selected_points_from_contours
         self.detect_mols_from_contours = detect_mols_from_contours
         self.detect_mols_center_from_contours = detect_mols_center_from_contours
+        self.mol_candidates=self.detect_mols_center_from_contours
+        self.mol_candidates_obs=self.selected_points_from_contours # nm
+        self.mol_obs=[mol for mol in self.mol_candidates_obs if mol not in self.mol_candidates]
+        return self.mol_candidates, self.mol_obs, self.mol_candidates_obs
 
 
-
-
+ 
     
 
     def plot_contour(self, cnt=None, color=(255, 0, 0), thickness=1, ellipse=True, rect=False, circle=False, text=True):

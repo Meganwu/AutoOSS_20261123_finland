@@ -49,7 +49,7 @@ class TipModule(nanonisController):
     }
  
     def __init__(self, nano_control: nanonisController, params_dict=None, *args, **kwargs):
-        super().__init__()
+        # no super().__init__(): it would open another connection, everything here uses nano_control
  
         self.nano_control=nano_control
  
@@ -146,11 +146,11 @@ class TipModule(nanonisController):
         tip_form_len_nm: randomly choose one potint from the the tip forming region whose coordinates are within the specified range referred to the center point from candidates.
         tip_form_region_candidates: A list of candidate regions for the tip forming, for example, [[-100, -100], [100, -100], [100, 100], [-100, 100]].
         '''
-
+ 
         p = self.get_params('shaper', params, **kwargs)
         tip_height, tip_bias, tip_form_z_range = p['tip_height'], p['tip_bias'], p['tip_form_z_range']
         tip_form_len_nm, tip_form_region_candidates = p['tip_form_len_nm'], p['tip_form_region_candidates']
-       
+        selection_mode = p['selection_mode']
         print('start tip forming now')
  
         # tip_form_region_candidates=np.array([[-170, 180.0], [150, 180.0], [-150, -180.0], [150.0, -180]])
@@ -160,13 +160,16 @@ class TipModule(nanonisController):
         scan_midtop_x, scan_midtop_y=scan_mid_x*1e9, (scan_mid_y+scan_len_y/2)*1e9  
  
         tip_current_pos=np.array([scan_midtop_x, scan_midtop_y]).reshape(1,-1)
-        select_region=np.argmin(cdist(tip_form_region_candidates, tip_current_pos))
+        if selection_mode == 'random': # randomly select one region from the candidates
+            select_region=np.random.randint(0, len(tip_form_region_candidates))
+        else:
+            select_region=np.argmin(cdist(tip_form_region_candidates, tip_current_pos))
  
-        tip_form_region_final=tip_form_region_candidates[np.argmin(cdist(tip_form_region_candidates, tip_current_pos))]
+        tip_form_region_final=tip_form_region_candidates[select_region]
         tip_form_ref_x=tip_form_region_final[0]
         tip_form_ref_y=tip_form_region_final[1]
         print('Tip forming region:', tip_form_ref_x, tip_form_ref_y)
-
+ 
         if ref_point is None:
  
             # tip_form_x=tip_form_ref_x-tip_form_len_nm/2+tip_form_len_nm*np.random.rand()
@@ -178,21 +181,22 @@ class TipModule(nanonisController):
             self.Tip_pos_x, self.Tip_pos_y = tip_form_x, tip_form_y
  
         tip_form_x, tip_form_y=float(f'{tip_form_x}e-9'), float(f'{tip_form_y}e-9')
-
+ 
         if tip_height is not None:
             tip_form_z=tip_height
         else:
  
             upper_limit=tip_form_z_range[1]
             lower_limit=tip_form_z_range[0]
-            tip_form_z=lower_limit+np.random.rand()*(upper_limit-lower_limit)   
+            tip_form_z=lower_limit+np.random.rand()*(upper_limit-lower_limit)  
         self.Tip_height=tip_form_z
         tip_form_z=float(f'{tip_form_z}e-9')
-        
+       
  
        
         self.nano_control.FolMe.XYPosSet(tip_form_x, tip_form_y, Wait_end_of_move=True)
-
+        time.sleep(10)
+ 
         self.Tip_bias=tip_bias
         self.nano_control.TipShaper.PropsSet(Tip_lift=tip_form_z, Bias_lift=self.Tip_bias, Restore_feedback=1)
  
@@ -206,7 +210,7 @@ class TipModule(nanonisController):
         # print("Lift_height: %f m" % Lift_height)
  
         self.nano_control.TipShaper.Start(wait_until_finished=1,timeout=30)
-       
+        time.sleep(5)
         return self.Tip_height, self.Tip_bias    
  
  
@@ -360,3 +364,6 @@ class TipModule(nanonisController):
  
         self.nano_control.ZController.OnOffSet(True)
         return data_IZ_indent, data_IZ_retract
+ 
+
+

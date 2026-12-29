@@ -137,9 +137,10 @@ class ScanOneRunner(BaseRunner):
         send_to_ui({"type": "log",
                     "data": f"Tip forming: {tip_form_number} times, radius {tip_form_radius} nm, regions {tip_form_center}"})
         plt.close("all")
+        formtip_action = TipModule(self.nano_control)
         for i in range(tip_form_number):
             send_to_ui({"type": "log", "data": f"Tip forming iteration {i + 1}/{tip_form_number}..."})
-            tip_form_action(self.nano_control, tip_form_region_candidates=tip_form_center, tip_form_len_nm=tip_form_radius)
+            formtip_action.tip_form_action_shaper(tip_form_region_candidates=tip_form_center, tip_form_len_nm=tip_form_radius)
             time.sleep(5)  # Wait a bit (5s) before the next iteration
         send_to_ui({"type": "log", "data": "Tip forming finished."})
 

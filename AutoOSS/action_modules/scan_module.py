@@ -270,9 +270,9 @@ class ScanModule(nanonisController):
         p = self.get_params('global_properties', params, **kwargs)
         channel, direction, plot_img = p['channel'], p['direction'], p['plot_img']
 
-        img = self.get_scan_img(channel=channel, direction=direction, gray_scale=True)
+        img = self.get_scan_img(channel=channel, direction=direction)      # raw heights in m, needed for the terrace heights
         img_global_prop=img_global_property(img, scan_center_x= self.Scan_center_x, scan_center_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
-        metrics=img_global_prop.analyze(min_area=10, max_area=1000, streak_rows=5, min_terrace_area=500)
+        metrics=img_global_prop.analyze(min_area=p['min_area'], max_area=p['max_area'], streak_rows=p['streak_rows'], min_terrace_area=p['min_terrace_area'])
         if plot_img:
             plt.show()
         self.img_global_prop=img_global_prop
@@ -288,7 +288,7 @@ class ScanModule(nanonisController):
         img_large = self.get_scan_img(channel=channel, direction=direction, gray_scale=True)
         img_large_prop=mol_property(img_large, scan_center_x= self.Scan_center_x, scan_center_y=self.Scan_center_y, scan_size_w=self.Scan_size_w, scan_size_h=self.Scan_size_h, scan_angle=self.Scan_angle)
         # img_prop.detect_contours()
-        img_large_prop.center_points_from_contour(mol_area_limit=mol_area_limit, mol_circularity_limit=[0.001, 1.6], mode=mode, gradient=gradient)
+        img_large_prop.center_points_from_contour(mol_area_limit=mol_area_limit, mol_circularity_limit=p['mol_circularity_limit'], mode=mode, gradient=gradient)
         
         if from_points:
             mol_candidates_obs=img_large_prop.selected_points_from_contours # nm

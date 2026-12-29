@@ -78,8 +78,8 @@
       <div class="subhead">1. Move to a new area (coarse motor)</div>
       <p class="hint">One move per line, in order: [direction, steps, repeat]. [] means no moves. Directions: X+ X- Y+ Y- Z+ Z- (Z+ retracts).</p>
       <div class="field"><label for="retract_moves">Retract and move</label><textarea class="moves" id="retract_moves" rows="3" spellcheck="false">[[Z+, 100, 5],
- [X+, 1000, 2],
- [Y+, 1000, 2]]</textarea></div>
+ [X+, 1000, 1],
+ [Y+, 1000, 1]]</textarea></div>
       <div class="field"><label for="approach_moves">Back towards the surface</label><textarea class="moves" id="approach_moves" rows="2" spellcheck="false">[[Z-, 50, 2]]</textarea></div>
       <div class="grid-2">
         <div class="field"><label for="retract_amp">Retract amplitude <span class="unit">(V)</span></label><input type="number" id="retract_amp" value="220" min="0" step="any"></div>
@@ -93,7 +93,7 @@
         <div class="field"><label for="p_gain_approach">Approach P gain <span class="unit">(nm)</span></label><input type="number" id="p_gain_approach" value="0.012" min="0" step="any"></div>
         <div class="field"><label for="setpoint_normal">Setpoint after <span class="unit">(nA)</span></label><input type="number" id="setpoint_normal" value="0.005" min="0" step="any"></div>
         <div class="field"><label for="p_gain_normal">P gain after <span class="unit">(nm)</span></label><input type="number" id="p_gain_normal" value="0.002" min="0" step="any"></div>
-        <div class="field"><label for="max_approach_time">Max time <span class="unit">(s)</span></label><input type="number" id="max_approach_time" value="180" min="1" step="any"></div>
+        <div class="field"><label for="max_approach_time">Max time <span class="unit">(s)</span></label><input type="number" id="max_approach_time" value="300" min="1" step="any"></div>
       </div>
       <button class="btn-card" id="autoApproachBtn" type="button">Auto approach</button>
     </fieldset>
@@ -277,12 +277,14 @@
     return p;
   }
 
-  function startApproach(group, label, question) {
+  // A click asks in a dialog. A voice command (not a real click) was already confirmed by voice.
+  function startApproach(event, group, label, question) {
     try {
       const p = approachParams(group);
-      if (confirm(question(p))) startTask(group, label, { [group]: p });
+      if (!event.isTrusted || confirm(question(p))) startTask(group, label, { [group]: p });
     } catch (e) {
       log(e.message, true);
+      voice.cancel();   // refused: do not run what was queued after it
     }
   }
 
@@ -329,6 +331,7 @@
 
   const fmtMetric = (v) =>
     v === null || v === undefined ? "–"
+    : Array.isArray(v) ? v.map(x => Array.isArray(x) ? `(${fmtMetric(x)})` : fmtMetric(x)).join(", ")
     : typeof v !== "number" ? String(v)
     : Number.isInteger(v) ? String(v)
     : Math.abs(v) >= 1000 ? v.toFixed(0)
@@ -356,6 +359,7 @@
         const val = row.insertCell();
         val.className = "val";
         val.textContent = fmtMetric(metrics[k]);
+        if (Array.isArray(metrics[k])) val.style.whiteSpace = "normal";   // one value per terrace: wrap
       });
       group.append(h, table);
       body.appendChild(group);
@@ -462,9 +466,9 @@
   }
 
   const movesText = (moves) => moves.map(([d, steps, n]) => `  ${d}  ${steps} steps x ${n}`).join("\n") || "  none";
-  $("updateApproachBtn").addEventListener("click", () => startApproach("update_approach", "Move to new area", (p) =>
+  $("updateApproachBtn").addEventListener("click", (e) => startApproach(e, "update_approach", "Move to new area", (p) =>
     `Withdraw the tip and move the coarse motor?\n\nRetract and move:\n${movesText(p.retract_moves)}\n\nBack towards the surface:\n${movesText(p.approach_moves)}`));
-  $("autoApproachBtn").addEventListener("click", () => startApproach("auto_approach", "Auto approach", (p) =>
+  $("autoApproachBtn").addEventListener("click", (e) => startApproach(e, "auto_approach", "Auto approach", (p) =>
     `Start the auto approach at ${p.setpoint_approach} nA, P gain ${p.p_gain_approach} nm?`));
   loadApproachDefaults();
 
@@ -492,12 +496,23 @@
   /* ---------- Voice commands (voice.js) ---------- */
   // Say e.g. "width 30 and height 30 then scan", "detect", "set steps to 50 and start", "stop".
   // Limits refuse out-of-range numbers; lengths accept nm (default), micrometers or angstroms.
+  // Approach: "approach setpoint 0.1", "move to new area" or "auto approach", then "confirm".
   const LEN = { unit: "nm" };
+  // Shown while waiting for "confirm": what will be done, with the values now on the page
+  const voiceLabel = (label, detail) => { try { return `${label} (${detail()})`; } catch (e) { return label; } };
   const voice = Voice.attach({
     mount: $("voiceMount"),
     log,
-    ignore: ["image", "images", "picture", "frame", "molecule", "molecules"],   // harmless extra words: "please scan image", "detect the molecules"
+    ignore: ["image", "images", "picture", "frame", "molecule", "molecules",
+             "nanoamp", "nanoamps", "nanoampere", "nanoamperes", "na", "volt", "volts", "second", "seconds"],   // harmless extra words: "please scan image", "detect the molecules"
     fields: [
+      { label: "Approach setpoint (nA)", names: ["approach setpoint", "approach set point", "setpoint approach"], ids: ["setpoint_approach"], min: 0.001, max: 1 },
+      { label: "Setpoint after (nA)", names: ["setpoint after approach", "setpoint after", "set point after", "normal setpoint", "normal set point"], ids: ["setpoint_normal"], min: 0.001, max: 1 },
+      { label: "Approach P gain", names: ["approach p gain", "approach gain", "p gain approach"], ids: ["p_gain_approach"], ...LEN, min: 0.0001, max: 0.1 },
+      { label: "P gain after", names: ["p gain after approach", "p gain after", "gain after", "normal p gain", "normal gain"], ids: ["p_gain_normal"], ...LEN, min: 0.0001, max: 0.1 },
+      { label: "Max time (s)", names: ["max approach time", "max time", "maximum time", "approach time"], ids: ["max_approach_time"], min: 1, max: 3600 },
+      { label: "Retract amplitude (V)", names: ["retract amplitude"], ids: ["retract_amp"], min: 1, max: 300 },
+      { label: "Approach amplitude (V)", names: ["approach amplitude"], ids: ["approach_amp"], min: 1, max: 300 },
       { label: "Frame size", names: ["frame size", "scan size", "size", "width and height"], ids: ["scan_w", "scan_h"], ...LEN, min: 0.01, max: 2000 },
       { label: "Width",  names: ["frame width", "scan width", "width"],   ids: ["scan_w"], ...LEN, min: 0.01, max: 2000 },
       { label: "Height", names: ["frame height", "scan height", "height"], ids: ["scan_h"], ...LEN, min: 0.01, max: 2000 },
@@ -518,7 +533,13 @@
         off: ["continue from the last region", "don't restart", "do not restart"] },
     ],
     actions: [
-      { label: "Stop", names: ["stop", "stop scan", "stop scanning", "abort", "halt"], immediate: true, run: requestStop },
+      { label: "Stop", names: ["stop", "stop approach", "stop the approach", "stop auto approach", "stop motor", "stop the motor", "stop moving", "stop scan", "stop scanning", "abort", "halt"], immediate: true, run: requestStop },
+      { get label() { return voiceLabel("Move to new area", () => [...parseMoves("retract_moves"), ...parseMoves("approach_moves")].map(([d, steps, n]) => `${d} ${steps} x ${n}`).join(", ")); },
+        names: ["move to new area", "move to a new area", "move to the new area", "move to another area", "go to a new area", "go to new area", "new area", "coarse move"],
+        button: "updateApproachBtn", confirm: true },
+      { get label() { return voiceLabel("Auto approach", () => `${num("setpoint_approach")} nA, P gain ${num("p_gain_approach")} nm`); },
+        names: ["auto approach", "start auto approach", "start the auto approach", "automatic approach", "start approach", "start the approach", "approach the surface", "approach"],
+        button: "autoApproachBtn", confirm: true },
       { label: "Start scan", names: ["start scan", "start scanning", "start the scan", "start repeated scan", "repeated scan", "grid scan", "start"], button: "startBtn" },
       { label: "Scan current frame", names: ["scan current frame", "scan the current frame", "scan this frame", "scan once", "single scan", "take a scan",
                  "take an image", "take a picture", "acquire an image", "get an image", "scan"], button: "scanBtn" },

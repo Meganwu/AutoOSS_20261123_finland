@@ -33,7 +33,7 @@ def find_terrace(labels, ellipse, gap=6, ring=8):
 def evaluate_img(img, x=0, y=0, w=30, h=30, angle=0, mol_area_limit=(1, 15), plot=False):
     '''Return (summary dict, table of molecules). Positions and sizes in nm.'''
     # 1. tip and terraces
-    quality = img_all_evaluator(img)
+    quality = img_all_evaluator(img, x, y, w, h, angle, mol_area_limit=mol_area_limit)
     quality.score_img()
     labels = quality.img_global_prop.terrace_labels
 
@@ -72,8 +72,8 @@ def evaluate_img(img, x=0, y=0, w=30, h=30, angle=0, mol_area_limit=(1, 15), plo
 
 def evaluate_file(file_path, **kwargs):
     '''Evaluate one .sxm file.'''
-    img, x, y, w, h, angle = extract_scan_from_sxm(file_path, params_show=True)
-    return evaluate_img(img, x*1e9, y*1e9, w*1e9, h*1e9, angle, **kwargs)
+    img, x, y, w, h, angle = extract_scan_from_sxm(file_path, params_show=True, gray_scale=False)   # raw heights in m, positions in nm
+    return evaluate_img(img, x, y, w, h, angle, **kwargs)
 
 
 def evaluate_list(list_file, out_name):
